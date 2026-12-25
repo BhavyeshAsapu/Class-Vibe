@@ -26,6 +26,7 @@ import './models/ClassGroupRead';
 import './models/DirectChat';
 import './models/DirectChatMessage';
 import './models/AdminNotificationLog';
+import './models/SystemSettings';
 
 // ── Routes ────────────────────────────────────────────────────────────────────
 import authRoutes         from './routes/auth';

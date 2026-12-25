@@ -217,7 +217,16 @@ export function SpacePage() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const deptDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const hasAccess = Boolean((user as any)?.hasSpaceAccess)
+  const { data: accessData } = useQuery<any>({
+    queryKey: ['space-my-access'],
+    queryFn: () => spaceApi.getMyAccess(),
+    refetchOnWindowFocus: true,
+    staleTime: 10_000,
+  })
+
+  const hasAccess = accessData ? Boolean(accessData.hasAccess) : Boolean((user as any)?.hasSpaceAccess)
+  const isGlobalDisabled = accessData ? accessData.globalEnabled === false : false
+  const isBlocked = accessData ? Boolean(accessData.isSpaceBlocked) : Boolean((user as any)?.isSpaceBlocked)
 
   const isFiltering = debouncedQ.length >= 2 || selectedYear !== null || debouncedDept.length >= 2
 
@@ -268,10 +277,19 @@ export function SpacePage() {
           <div className="w-16 h-16 rounded-2xl bg-surface-200 border border-border-subtle flex items-center justify-center mx-auto mb-4">
             <Lock size={28} className="text-slate-500" />
           </div>
-          <h2 className="text-lg font-semibold text-white mb-2">Space is Restricted</h2>
+          <h2 className="text-lg font-semibold text-white mb-2">
+            {isGlobalDisabled
+              ? 'Space is Disabled'
+              : isBlocked
+                ? 'Space Access Blocked'
+                : 'Space is Restricted'}
+          </h2>
           <p className="text-sm text-slate-500">
-            Space lets you discover and connect with students across all universities.
-            Ask your administrator to grant you access.
+            {isGlobalDisabled
+              ? 'The administrator has temporarily disabled Space for all universities. Please check back later.'
+              : isBlocked
+                ? 'Your access to Space has been blocked by an administrator.'
+                : 'Space lets you discover and connect with students across all universities. Ask your administrator for help.'}
           </p>
         </div>
       </div>

@@ -6,6 +6,7 @@ import { User } from '../models/User';
 import { Organization } from '../models/Organization';
 import { sendSuccess, sendError } from '../utils/response';
 import { escapeRegex } from '../utils/sanitize';
+import { getEffectiveSpaceAccess } from '../services/spaceAccessService';
 import { logger } from '../config/logger';
 import { AccountStatus, UserRole } from '../types/index';
 
@@ -22,9 +23,12 @@ router.get('/my-access', async (req: Request, res: Response): Promise<void> => {
     const userId = req.user?.id;
     if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
 
-    const user = await User.findById(userId).select('hasSpaceAccess spaceStatus department').lean();
+    const user = await User.findById(userId).select('isSpaceBlocked spaceStatus department').lean();
+    const { hasAccess, globalEnabled, isSpaceBlocked } = await getEffectiveSpaceAccess(user);
     sendSuccess(res, {
-      hasAccess: Boolean(user?.hasSpaceAccess),
+      hasAccess,
+      globalEnabled,
+      isSpaceBlocked,
       spaceStatus: user?.spaceStatus || '',
       department: user?.department || '',
     });
@@ -42,6 +46,20 @@ router.patch('/my-status', async (req: Request, res: Response): Promise<void> =>
   try {
     const userId = req.user?.id;
     if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
+
+    const me = await User.findById(userId).select('isSpaceBlocked').lean();
+    const { hasAccess, globalEnabled, isSpaceBlocked } = await getEffectiveSpaceAccess(me);
+    if (!hasAccess) {
+      sendError(
+        res,
+        403,
+        globalEnabled ? 'SPACE_USER_BLOCKED' : 'SPACE_DISABLED',
+        globalEnabled
+          ? 'Your access to Space has been blocked by an administrator'
+          : 'Space is currently disabled by the administrator'
+      );
+      return;
+    }
 
     const { spaceStatus } = req.body;
     const cleanStatus = typeof spaceStatus === 'string' ? spaceStatus.trim().slice(0, 120) : '';
@@ -70,10 +88,18 @@ router.get('/search', async (req: Request, res: Response): Promise<void> => {
     const userId = req.user?.id;
     if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
 
-    // Verify space access from DB
-    const me = await User.findById(userId).select('hasSpaceAccess').lean();
-    if (!me?.hasSpaceAccess) {
-      sendError(res, 403, 'SPACE_ACCESS_DENIED', 'You do not have access to Space');
+    // Verify effective space access (global enabled + user not blocked)
+    const me = await User.findById(userId).select('isSpaceBlocked').lean();
+    const { hasAccess, globalEnabled } = await getEffectiveSpaceAccess(me);
+    if (!hasAccess) {
+      sendError(
+        res,
+        403,
+        globalEnabled ? 'SPACE_USER_BLOCKED' : 'SPACE_DISABLED',
+        globalEnabled
+          ? 'Your access to Space has been blocked by an administrator'
+          : 'Space is currently disabled by the administrator'
+      );
       return;
     }
 
@@ -88,9 +114,10 @@ router.get('/search', async (req: Request, res: Response): Promise<void> => {
     const deptStr   = rawDept ? escapeRegex(String(rawDept).trim()) : null;
 
     const filter: Record<string, unknown> = {
-      _id:           { $ne: new Types.ObjectId(userId) },
-      role:          UserRole.STUDENT,
-      accountStatus: AccountStatus.ACTIVE,
+      _id:            { $ne: new Types.ObjectId(userId) },
+      role:           UserRole.STUDENT,
+      accountStatus:  AccountStatus.ACTIVE,
+      isSpaceBlocked: { $ne: true },
     };
 
     if (deptStr) {

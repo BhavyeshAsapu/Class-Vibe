@@ -55,8 +55,10 @@ export interface IUser extends Document {
   privacySettings: IPrivacySettings;
   notificationSettings: INotificationSettings;
 
-  // Space feature access (admin-granted global discovery)
+  // Space feature access (enabled globally by default; admins can disable globally or block per student)
   hasSpaceAccess: boolean;
+  isSpaceBlocked: boolean;
+  spaceBlockedAt?: Date;
 
   // Peer Reputation & Help Karma
   helpKarma: number;
@@ -221,9 +223,15 @@ const UserSchema = new Schema<IUser>(
     lastSeen: Date,
     hasSpaceAccess: {
       type: Boolean,
+      default: true,
+      index: true,
+    },
+    isSpaceBlocked: {
+      type: Boolean,
       default: false,
       index: true,
     },
+    spaceBlockedAt: Date,
     helpKarma: {
       type: Number,
       default: 0,

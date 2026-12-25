@@ -43,6 +43,8 @@ export interface User {
   privacySettings:     PrivacySettings
   notificationSettings: NotificationSettings
   hasSpaceAccess?: boolean
+  isSpaceBlocked?: boolean
+  spaceBlockedAt?: string
   helpKarma?:     number
   helpfulCount?:  number
   createdAt:      string

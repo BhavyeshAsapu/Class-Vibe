@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { authService } from '../services/authService';
 import { refreshAccessToken as refreshToken, getAccessTokenCookieOptions, getRefreshTokenCookieOptions, clearAuthCookieOptions, clearRefreshTokenCookieOptions } from '../auth/tokenService';
 import { sendSuccess, sendError } from '../utils/response';
+import { getEffectiveSpaceAccess } from '../services/spaceAccessService';
 import { logger } from '../config/logger';
 
 const ACCESS_TOKEN_COOKIE = 'cv_access_token';
@@ -213,6 +214,8 @@ export class AuthController {
       return;
     }
 
+    const spaceAccess = await getEffectiveSpaceAccess(user);
+
     sendSuccess(res, {
       id:                  user._id.toString(),
       _id:                 user._id.toString(),
@@ -251,7 +254,8 @@ export class AuthController {
       },
       isOnline:            user.isOnline,
       lastSeen:            user.lastSeen,
-      hasSpaceAccess:      Boolean(user.hasSpaceAccess),
+      hasSpaceAccess:      spaceAccess.hasAccess,
+      isSpaceBlocked:      spaceAccess.isSpaceBlocked,
     });
   }
 

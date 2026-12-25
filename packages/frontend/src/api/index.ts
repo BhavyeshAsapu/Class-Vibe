@@ -377,21 +377,24 @@ export const adminApi = {
   getNotificationHistory: () =>
     api.get('/admin/notifications/history').then((r) => extractData(r)),
 
-  // Space access management
-  getSpaceStats: () =>
-    api.get('/admin/space/stats').then((r) => extractData(r)),
+  // Space access management (global toggle + block/unblock per student)
+  getSpaceSettings: () =>
+    api.get('/admin/space/settings').then((r) => extractData(r)),
 
-  grantSpaceAll: () =>
-    api.post('/admin/space/grant-all').then((r) => extractData(r)),
+  toggleSpaceGlobal: (enabled: boolean) =>
+    api.patch('/admin/space/toggle', { enabled }).then((r) => extractData(r)),
 
-  grantSpaceOrg: (organizationId: string) =>
-    api.post('/admin/space/grant-org', { organizationId }).then((r) => extractData(r)),
+  searchSpaceStudents: (q: string) =>
+    api.get('/admin/space/search-students', { params: { q } }).then((r) => extractData(r)),
 
-  grantSpaceUser: (userId: string) =>
-    api.post('/admin/space/grant-user', { userId }).then((r) => extractData(r)),
+  getBlockedSpaceUsers: () =>
+    api.get('/admin/space/blocked').then((r) => extractData(r)),
 
-  revokeSpaceUser: (userId: string) =>
-    api.post('/admin/space/revoke-user', { userId }).then((r) => extractData(r)),
+  blockSpaceUser: (userId: string) =>
+    api.post('/admin/space/block-user', { userId }).then((r) => extractData(r)),
+
+  unblockSpaceUser: (userId: string) =>
+    api.post('/admin/space/unblock-user', { userId }).then((r) => extractData(r)),
 }
 
 // ─── Space API ────────────────────────────────────────────────────────────────

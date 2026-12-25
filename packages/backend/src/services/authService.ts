@@ -5,6 +5,7 @@ import { Organization } from '../models/Organization';
 import { AuditLog } from '../models/AuditLog';
 import { Session } from '../models/Session';
 import { logger } from '../config/logger';
+import { getEffectiveSpaceAccess } from './spaceAccessService';
 import { AccountStatus, AuditAction, UserRole } from '../types/index';
 import { validatePasswordStrength } from '../moderation/contentFilter';
 import {
@@ -188,6 +189,7 @@ export class AuthService {
       notificationSettings?: any;
       isOnline?: boolean;
       hasSpaceAccess?: boolean;
+      isSpaceBlocked?: boolean;
     };
   }> {
     const cleanIdentifier = (emailOrStudentId || '').trim();
@@ -291,6 +293,8 @@ export class AuthService {
       ipAddress,
     });
 
+    const spaceAccess = await getEffectiveSpaceAccess(user);
+
     return {
       success: true,
       message: 'Login successful',
@@ -329,7 +333,8 @@ export class AuthService {
           mentions: true,
         },
         isOnline:            user.isOnline,
-        hasSpaceAccess:      Boolean(user.hasSpaceAccess),
+        hasSpaceAccess:      spaceAccess.hasAccess,
+        isSpaceBlocked:      spaceAccess.isSpaceBlocked,
       },
     };
   }
