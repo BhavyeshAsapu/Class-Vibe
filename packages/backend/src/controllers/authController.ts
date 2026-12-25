@@ -33,7 +33,16 @@ export class AuthController {
         if (loginResult.success && loginResult.accessToken && loginResult.refreshToken) {
           res.cookie(ACCESS_TOKEN_COOKIE, loginResult.accessToken, getAccessTokenCookieOptions());
           res.cookie(REFRESH_TOKEN_COOKIE, loginResult.refreshToken, getRefreshTokenCookieOptions());
-          sendSuccess(res, { message: result.message, userId: result.userId, user: loginResult.user }, 201);
+          sendSuccess(
+            res,
+            {
+              message: result.message,
+              userId: result.userId,
+              user: loginResult.user,
+              accessToken: loginResult.accessToken,
+            },
+            201
+          );
           return;
         }
       }
@@ -103,7 +112,7 @@ export class AuthController {
     res.cookie(ACCESS_TOKEN_COOKIE, result.accessToken, getAccessTokenCookieOptions());
     res.cookie(REFRESH_TOKEN_COOKIE, result.refreshToken, getRefreshTokenCookieOptions());
 
-    sendSuccess(res, { message: 'Token refreshed' });
+    sendSuccess(res, { message: 'Token refreshed', accessToken: result.accessToken });
   }
 
   /**

@@ -61,8 +61,8 @@ export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
   io.use(async (socket, next) => {
     try {
       const cookieHeader = socket.handshake.headers.cookie || '';
-      const match = cookieHeader.match(new RegExp(`${ACCESS_TOKEN_COOKIE}=([^;]+)`));
-      const token = match?.[1] || socket.handshake.auth?.token;
+      const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${ACCESS_TOKEN_COOKIE}=([^;]+)`));
+      const token = socket.handshake.auth?.token || match?.[1];
 
       if (!token) return next(new Error('Authentication required'));
 

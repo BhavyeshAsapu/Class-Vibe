@@ -17,7 +17,7 @@ services:
       - key: CORS_ORIGINS
         value: ""
       - key: COOKIE_SAME_SITE
-        value: strict
+        value: none
       - key: COOKIE_DOMAIN
         value: ""
       - key: TRUST_PROXY_HOPS

@@ -24,12 +24,32 @@ export function resolveAssetUrl(url?: string): string | undefined {
   return `${BACKEND_ORIGIN}${url.startsWith('/') ? url : `/${url}`}`
 }
 
+// ─── In-memory access token (never stored in localStorage) ──────────────────
+let inMemoryAccessToken: string | null = null
+
+export function setAccessToken(token: string | null | undefined): void {
+  inMemoryAccessToken = typeof token === 'string' && token.length > 0 ? token : null
+}
+
+export function getAccessToken(): string | null {
+  return inMemoryAccessToken
+}
+
 // ─── Axios instance ──────────────────────────────────────────────────────────
 export const api = axios.create({
   baseURL: `${BACKEND_ORIGIN}/api`,
   withCredentials: true,
   timeout: 15_000,
   headers: { 'Content-Type': 'application/json' },
+})
+
+// Attach short-lived in-memory Bearer token when available (cross-site fallback)
+api.interceptors.request.use((config) => {
+  if (inMemoryAccessToken && !config.headers?.Authorization) {
+    config.headers = config.headers ?? {}
+    config.headers.Authorization = `Bearer ${inMemoryAccessToken}`
+  }
+  return config
 })
 
 // Shared in-flight refresh promise (prevent concurrent refresh storms)
@@ -52,10 +72,12 @@ api.interceptors.response.use(
     const isAuthEndpoint =
       originalRequest.url?.includes('/auth/refresh') ||
       originalRequest.url?.includes('/auth/login')   ||
-      originalRequest.url?.includes('/auth/register')
+      originalRequest.url?.includes('/auth/register') ||
+      originalRequest.url?.includes('/auth/logout')
 
     if (originalRequest._retry || isAuthEndpoint) {
       if (originalRequest.url?.includes('/auth/refresh')) {
+        setAccessToken(null)
         useAuthStore.getState().logout()
       }
       return Promise.reject(error)
@@ -70,7 +92,15 @@ api.interceptors.response.use(
     if (!refreshPromise) {
       refreshPromise = api
         .post('/auth/refresh', undefined, { _retry: true } as any)
+        .then((res) => {
+          const refreshedToken = (res as any)?.data?.data?.accessToken
+          if (typeof refreshedToken === 'string' && refreshedToken) {
+            setAccessToken(refreshedToken)
+          }
+          return res
+        })
         .catch((refreshError) => {
+          setAccessToken(null)
           useAuthStore.getState().logout()
           const currentPath = window.location.pathname
           if (!isPublicRoute(currentPath) && currentPath !== '/login') {
@@ -84,7 +114,15 @@ api.interceptors.response.use(
     }
 
     return refreshPromise
-      .then(() => api(originalRequest))
+      .then(() => {
+        if (inMemoryAccessToken) {
+          originalRequest.headers = originalRequest.headers ?? {}
+          originalRequest.headers.Authorization = `Bearer ${inMemoryAccessToken}`
+        } else if (originalRequest.headers) {
+          delete originalRequest.headers.Authorization
+        }
+        return api(originalRequest)
+      })
       .catch((err) => Promise.reject(err))
   }
 )
@@ -108,13 +146,25 @@ export const authApi = {
     password: string
     organizationId: string
     year: number
-  }) => api.post('/auth/register', data).then((r) => extractData(r)),
+  }) =>
+    api.post('/auth/register', data).then((r) => {
+      const payload = extractData<any>(r)
+      if (payload?.accessToken) setAccessToken(payload.accessToken)
+      return payload
+    }),
 
   login: (data: { email: string; password: string }) =>
-    api.post('/auth/login', data).then((r) => extractData(r)),
+    api.post('/auth/login', data).then((r) => {
+      const payload = extractData<any>(r)
+      if (payload?.accessToken) setAccessToken(payload.accessToken)
+      return payload
+    }),
 
-  logout:    () => api.post('/auth/logout'),
-  logoutAll: () => api.post('/auth/logout-all'),
+  logout: () =>
+    api.post('/auth/logout').finally(() => setAccessToken(null)),
+
+  logoutAll: () =>
+    api.post('/auth/logout-all').finally(() => setAccessToken(null)),
 
   me: () => api.get('/auth/me').then((r) => extractData(r)),
 
@@ -127,7 +177,12 @@ export const authApi = {
   changePassword: (data: { currentPassword: string; newPassword: string }) =>
     api.post('/auth/change-password', data).then((r) => extractData(r)),
 
-  refresh: () => api.post('/auth/refresh'),
+  refresh: () =>
+    api.post('/auth/refresh').then((r) => {
+      const token = (r as any)?.data?.data?.accessToken
+      if (typeof token === 'string' && token) setAccessToken(token)
+      return r
+    }),
 }
 
 // ─── Users API ────────────────────────────────────────────────────────────────

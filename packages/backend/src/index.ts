@@ -15,6 +15,7 @@ import { createWebSocketServer } from './websocket/socketServer';
 import { startBackgroundJobs } from './jobs/scheduler';
 import { sendError } from './utils/response';
 import { ensureInitialAdmin } from './services/organizationService';
+import { getEffectiveCookieConfig } from './auth/tokenService';
 
 // ── Register new models with Mongoose ────────────────────────────────────────
 import './models/SectionCode';
@@ -189,6 +190,7 @@ async function startServer(): Promise<void> {
     httpServer.listen(config.PORT, () => {
       logger.info(`🚀 ClassVibe API running on port ${config.PORT} [${config.NODE_ENV}]`);
       logger.info(`🌐 Allowed CORS origins: ${allowedOrigins.join(', ')}`);
+      logger.info('🍪 Auth cookie config:', getEffectiveCookieConfig());
       logger.info(`📡 WebSocket server active`);
       logger.info(`🔗 Health: http://localhost:${config.PORT}/health`);
     });

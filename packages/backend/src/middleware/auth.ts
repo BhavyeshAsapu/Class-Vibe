@@ -36,7 +36,7 @@ export async function authenticate(
   try {
     const authHeader = req.headers.authorization;
     const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
-    const token = req.cookies?.[ACCESS_TOKEN_COOKIE] || bearerToken;
+    const token = bearerToken || req.cookies?.[ACCESS_TOKEN_COOKIE];
 
     if (!token) {
       sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required');

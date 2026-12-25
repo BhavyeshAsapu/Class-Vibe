@@ -7,7 +7,7 @@
 import { useEffect, useCallback } from 'react'
 import { io, Socket } from 'socket.io-client'
 import { useAuthStore, useNotificationStore } from '@/store'
-import { academicHelpApi, SOCKET_URL } from '@/api'
+import { academicHelpApi, getAccessToken, SOCKET_URL } from '@/api'
 import { useQueryClient, QueryClient } from '@tanstack/react-query'
 
 let globalSocket: Socket | null = null
@@ -125,6 +125,7 @@ export function useSocket() {
       const isProxiedProd = import.meta.env.PROD && SOCKET_URL === '/'
       globalSocket = io(SOCKET_URL, {
         withCredentials: true,
+        auth: (cb) => cb({ token: getAccessToken() || undefined }),
         transports: isProxiedProd ? ['polling', 'websocket'] : ['websocket', 'polling'],
         reconnection: true,
         reconnectionDelay: 1000,

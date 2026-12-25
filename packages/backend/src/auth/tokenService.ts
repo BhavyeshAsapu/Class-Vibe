@@ -181,15 +181,44 @@ export async function refreshAccessToken(
 /**
  * Get cookie options for secure token storage
  */
+function resolveCookieSameSite(): 'strict' | 'lax' | 'none' {
+  if (config.COOKIE_SAME_SITE) {
+    return config.COOKIE_SAME_SITE;
+  }
+  // When deployed cross-site on Render without a shared COOKIE_DOMAIN,
+  // browsers require SameSite=None; Secure for credentialed requests.
+  if (
+    (config.NODE_ENV === 'production' || process.env['RENDER'] === 'true') &&
+    !config.COOKIE_DOMAIN
+  ) {
+    return 'none';
+  }
+  return 'strict';
+}
+
 function getBaseCookieOptions() {
-  const sameSite = config.COOKIE_SAME_SITE ?? 'strict';
-  // Browsers require Secure=true when SameSite=None
+  const sameSite = resolveCookieSameSite();
+  // Browsers require Secure=true whenever SameSite=None
   const secure = config.NODE_ENV === 'production' || sameSite === 'none';
   return {
     httpOnly: true,
     secure,
     sameSite,
     ...(config.COOKIE_DOMAIN ? { domain: config.COOKIE_DOMAIN.trim() } : {}),
+  };
+}
+
+function getRefreshCookiePath(): string {
+  // Use path '/' for cross-site cookies; keep restricted path for same-site/local
+  return resolveCookieSameSite() === 'none' ? '/' : '/api/auth/refresh';
+}
+
+export function getEffectiveCookieConfig() {
+  const base = getBaseCookieOptions();
+  return {
+    ...base,
+    accessPath: '/',
+    refreshPath: getRefreshCookiePath(),
   };
 }
 
@@ -205,7 +234,7 @@ export function getRefreshTokenCookieOptions() {
   return {
     ...getBaseCookieOptions(),
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    path: '/api/auth/refresh',
+    path: getRefreshCookiePath(),
   };
 }
 
@@ -221,6 +250,6 @@ export function clearRefreshTokenCookieOptions() {
   return {
     ...getBaseCookieOptions(),
     maxAge: 0,
-    path: '/api/auth/refresh',
+    path: getRefreshCookiePath(),
   };
 }
