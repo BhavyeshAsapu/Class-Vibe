@@ -3,15 +3,12 @@ import type { ApiResponse } from '@/types'
 import { useAuthStore } from '@/store'
 
 // ─── Environment-aware Backend Routing ───────────────────────────────────────
-const rawApiUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
+export const BACKEND_ORIGIN = (import.meta.env.VITE_API_URL || '')
+  .trim()
+  .replace(/\/+$/, '')
+  .replace(/\/api$/, '')
 
-export const API_BASE_URL = rawApiUrl
-  ? (rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`)
-  : '/api'
-
-export const BACKEND_ORIGIN = rawApiUrl
-  ? rawApiUrl.replace(/\/api$/, '')
-  : ''
+export const API_BASE_URL = `${BACKEND_ORIGIN}/api`
 
 const rawSocketUrl = (import.meta.env.VITE_SOCKET_URL || '').trim().replace(/\/+$/, '')
 
@@ -29,7 +26,7 @@ export function resolveAssetUrl(url?: string): string | undefined {
 
 // ─── Axios instance ──────────────────────────────────────────────────────────
 export const api = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: `${BACKEND_ORIGIN}/api`,
   withCredentials: true,
   timeout: 15_000,
   headers: { 'Content-Type': 'application/json' },
