@@ -1,0 +1,608 @@
+import { useState, useRef, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { classGroupsApi, directChatsApi } from '@/api'
+import { useAuthStore, useNotificationStore } from '@/store'
+import { useSocket } from '@/hooks/useSocket'
+import type { ClassGroup, ClassGroupMessage, GroupMember } from '@/types'
+import {
+  Users,
+  MessageSquare,
+  Send,
+  Loader2,
+  Hash,
+  GraduationCap,
+  X,
+} from 'lucide-react'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { format } from 'date-fns'
+
+/** Format a day string — handles both "Monday" and "MON" */
+function formatDay(day: string): string {
+  const abbrev: Record<string, string> = {
+    MON: 'Monday', TUE: 'Tuesday', WED: 'Wednesday', THU: 'Thursday',
+    FRI: 'Friday', SAT: 'Saturday', SUN: 'Sunday',
+  }
+  return abbrev[day?.toUpperCase?.()] ?? day ?? '—'
+}
+
+/** Short label for the sidebar list */
+function shortDay(day: string): string {
+  const short: Record<string, string> = {
+    Monday: 'Mon', Tuesday: 'Tue', Wednesday: 'Wed', Thursday: 'Thu',
+    Friday: 'Fri', Saturday: 'Sat', Sunday: 'Sun',
+    MON: 'Mon', TUE: 'Tue', WED: 'Wed', THU: 'Thu',
+    FRI: 'Fri', SAT: 'Sat', SUN: 'Sun',
+  }
+  return short[day] ?? day
+}
+
+function groupTitle(group: ClassGroup): string {
+  return `${formatDay(group.day)} · Period ${group.period} · ${group.sectionCode}`
+}
+
+type ActiveGroup = ClassGroup | null
+
+// ─── Main Class Groups Page ───────────────────────────────────────────────────
+export function ClassGroupsPage() {
+  const { user } = useAuthStore()
+  const { setGroupUnreadCount } = useNotificationStore()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const myId = user?._id ?? user?.id
+
+  const [activeGroup, setActiveGroup] = useState<ActiveGroup>(null)
+  const [profileModalUser, setProfileModalUser] = useState<any | null>(null)
+  const [showMembersGroup, setShowMembersGroup] = useState<ClassGroup | null>(null)
+
+  // Fetch Class Groups (timetable-based)
+  const { data: groups, isLoading: groupsLoading } = useQuery<ClassGroup[]>({
+    queryKey: ['class-groups'],
+    queryFn: () => classGroupsApi.getMyGroups() as any,
+    refetchInterval: 6_000,
+    staleTime: 2_000,
+  })
+
+  const groupList = Array.isArray(groups) ? groups : []
+
+  // Sync total unread count with store for sidebar badge
+  useEffect(() => {
+    if (Array.isArray(groups)) {
+      const total = groups.reduce((acc, g) => acc + (g.unreadCount || 0), 0)
+      setGroupUnreadCount(total)
+    }
+  }, [groups, setGroupUnreadCount])
+
+  // Sort groups by day of week then period
+  const DAY_ORDER: Record<string, number> = {
+    Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3,
+    Friday: 4, Saturday: 5, Sunday: 6,
+    MON: 0, TUE: 1, WED: 2, THU: 3, FRI: 4, SAT: 5, SUN: 6,
+  }
+  const sortedGroups = [...groupList].sort((a, b) => {
+    const dayDiff = (DAY_ORDER[a.day] ?? 0) - (DAY_ORDER[b.day] ?? 0)
+    if (dayDiff !== 0) return dayDiff
+    return a.period - b.period
+  })
+
+  // Auto-select first group
+  useEffect(() => {
+    if (!activeGroup && sortedGroups.length > 0) {
+      handleSelectGroup(sortedGroups[0])
+    }
+  }, [sortedGroups.length, activeGroup])
+
+  const handleSelectGroup = (group: ClassGroup) => {
+    setActiveGroup(group)
+    if (group.unreadCount && group.unreadCount > 0) {
+      classGroupsApi.markAsRead(group._id).catch(() => {})
+      queryClient.setQueryData(['class-groups'], (old: ClassGroup[] | undefined) => {
+        if (!old) return old
+        return old.map((g) => (g._id === group._id ? { ...g, unreadCount: 0 } : g))
+      })
+    }
+  }
+
+  // Start a personal direct chat (opens Personal Chats page)
+  const startDirectChatMut = useMutation({
+    mutationFn: (targetUserId: string) => directChatsApi.getOrCreateChat(targetUserId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
+      setProfileModalUser(null)
+      setShowMembersGroup(null)
+      navigate('/personal-chats')
+    },
+  })
+
+  const handleStartDirectChat = (targetUserId: string) => {
+    if (String(targetUserId) === String(myId)) return
+    startDirectChatMut.mutate(targetUserId)
+  }
+
+  return (
+    <div className="flex-1 flex overflow-hidden">
+      {/* ── Left Sidebar: Class Groups ── */}
+      <div className="w-80 flex-shrink-0 border-r border-border-subtle flex flex-col bg-surface-100">
+        <div className="px-4 py-4 border-b border-border-subtle flex items-center justify-between">
+          <div>
+            <h1 className="text-base font-semibold text-white">Class Groups</h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {groupList.length} group{groupList.length !== 1 ? 's' : ''} from your timetable
+            </p>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto py-2">
+          <div className="px-4 py-1.5 flex items-center justify-between text-2xs font-semibold uppercase tracking-wider text-slate-400">
+            <span className="flex items-center gap-1.5">
+              <Hash size={12} className="text-cv-400" /> Groups
+            </span>
+            <span className="badge badge-muted text-2xs">{sortedGroups.length}</span>
+          </div>
+
+          {groupsLoading ? (
+            <div className="p-3 space-y-2">
+              {[1, 2].map((i) => <Skeleton key={i} className="h-14 w-full rounded-lg" />)}
+            </div>
+          ) : sortedGroups.length === 0 ? (
+            <div className="px-4 py-6 text-center">
+              <Hash size={24} className="text-slate-700 mx-auto mb-2" />
+              <p className="text-xs text-slate-500">No timetable groups yet.</p>
+              <p className="text-2xs text-slate-600 mt-1">Add sections to your timetable on the Dashboard.</p>
+            </div>
+          ) : (
+            <div className="space-y-0.5 px-2 mt-1">
+              {sortedGroups.map((group) => {
+                const isActive = activeGroup?._id === group._id
+                return (
+                  <button
+                    key={group._id}
+                    onClick={() => handleSelectGroup(group)}
+                    className={[
+                      'w-full text-left px-3 py-2.5 rounded-lg transition-colors flex items-center justify-between gap-2.5',
+                      isActive
+                        ? 'bg-cv-900/60 text-white border border-cv-600/40'
+                        : 'text-slate-300 hover:bg-surface-200 hover:text-white',
+                    ].join(' ')}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={[
+                          'w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-xs font-semibold',
+                          isActive ? 'bg-cv-700 text-white' : 'bg-surface-200 text-cv-400',
+                        ].join(' ')}
+                      >
+                        {group.sectionCode.slice(0, 3)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold truncate leading-tight">
+                          {shortDay(group.day)} · P{group.period}
+                        </p>
+                        <p className="text-xs text-cv-400 truncate mt-0.5 font-medium">
+                          {group.sectionCode} · Year {group.year}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      {group.unreadCount && group.unreadCount > 0 ? (
+                        <span className="min-w-[18px] h-[18px] rounded-full bg-cv-500 text-white text-[10px] font-bold flex items-center justify-center px-1 shadow-sm">
+                          {group.unreadCount > 99 ? '99+' : group.unreadCount}
+                        </span>
+                      ) : null}
+                      <div className="flex items-center gap-1 text-2xs text-slate-500">
+                        <Users size={11} />
+                        <span>{group.memberCount}</span>
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── Main Message Panel ── */}
+      <div className="flex-1 flex flex-col min-w-0 bg-surface-0">
+        {activeGroup ? (
+          <GroupChatPanel
+            group={activeGroup}
+            onOpenProfile={(u) => setProfileModalUser(u)}
+            onOpenMembers={() => setShowMembersGroup(activeGroup)}
+          />
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+            <MessageSquare size={48} className="text-slate-700 mb-4" />
+            <h2 className="text-slate-300 font-medium mb-1">Select a class group</h2>
+            <p className="text-slate-600 text-sm">
+              Choose a group from your timetable on the left.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* ── User Profile Modal ── */}
+      {profileModalUser && (
+        <UserProfileModal
+          user={profileModalUser}
+          currentUserId={myId}
+          onClose={() => setProfileModalUser(null)}
+          onStartChat={(targetId) => handleStartDirectChat(targetId)}
+        />
+      )}
+
+      {/* ── Group Members Modal ── */}
+      {showMembersGroup && (
+        <GroupMembersModal
+          group={showMembersGroup}
+          currentUserId={myId}
+          onClose={() => setShowMembersGroup(null)}
+          onStartChat={(targetId) => handleStartDirectChat(targetId)}
+          onViewProfile={(member) => {
+            setShowMembersGroup(null)
+            setProfileModalUser(member)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+// ─── Group Chat Panel ─────────────────────────────────────────────────────────
+function GroupChatPanel({
+  group,
+  onOpenProfile,
+  onOpenMembers,
+}: {
+  group: ClassGroup
+  onOpenProfile(user: any): void
+  onOpenMembers(): void
+}) {
+  const { user } = useAuthStore()
+  const queryClient = useQueryClient()
+  const [content, setContent] = useState('')
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const { socket } = useSocket()
+
+  // Join real-time group socket room
+  useEffect(() => {
+    if (socket && group?._id) {
+      socket.emit('group:join', { groupId: group._id })
+      return () => {
+        socket.emit('group:leave', { groupId: group._id })
+      }
+    }
+  }, [socket, group?._id])
+
+  const { data: messages, isLoading } = useQuery<ClassGroupMessage[]>({
+    queryKey: ['group-messages', group._id],
+    queryFn: () => classGroupsApi.getMessages(group._id) as any,
+    refetchInterval: 4_000,
+  })
+
+  const sendMut = useMutation({
+    mutationFn: () => classGroupsApi.sendMessage(group._id, content.trim()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['group-messages', group._id] })
+      setContent('')
+    },
+  })
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  const handleSend = () => {
+    if (!content.trim() || sendMut.isPending) return
+    sendMut.mutate()
+  }
+
+  const msgList = Array.isArray(messages) ? messages : []
+  const myId = user?._id ?? user?.id
+
+  return (
+    <>
+      {/* Header */}
+      <div className="px-5 py-3.5 border-b border-border-subtle flex items-center justify-between flex-shrink-0 bg-surface-100/50">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-sm font-semibold text-white">{groupTitle(group)}</h2>
+            <span className="badge badge-default text-xs">Year {group.year}</span>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Click any member's avatar below to view their profile and start a personal chat.
+          </p>
+        </div>
+        <button
+          onClick={onOpenMembers}
+          className="btn-secondary btn-sm flex items-center gap-1.5"
+          title="View all group members"
+        >
+          <Users size={14} className="text-cv-400" />
+          <span>{group.memberCount} Members</span>
+        </button>
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+        {isLoading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-3/4" />)}
+          </div>
+        ) : msgList.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-full text-center py-12">
+            <MessageSquare size={32} className="text-slate-700 mb-2" />
+            <p className="text-slate-500 text-sm font-medium">No messages in this class group yet.</p>
+            <p className="text-slate-600 text-xs mt-1">Start the conversation with your classmates!</p>
+          </div>
+        ) : (
+          msgList.map((msg) => {
+            const sender = typeof msg.senderId === 'object' ? (msg.senderId as any) : null
+            const senderId = sender?._id ?? sender?.id ?? String(msg.senderId)
+            const isMe = String(senderId) === String(myId)
+
+            return (
+              <div key={msg._id} className={['flex gap-2.5', isMe ? 'flex-row-reverse' : ''].join(' ')}>
+                {!isMe && (
+                  <button
+                    type="button"
+                    onClick={() => sender && onOpenProfile(sender)}
+                    title={`View profile of ${sender?.fullName || 'student'}`}
+                    className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center flex-shrink-0 text-xs font-bold text-cv-300 mt-0.5 hover:ring-2 hover:ring-cv-400 transition-all cursor-pointer relative overflow-hidden"
+                  >
+                    {sender?.profileImageUrl ? (
+                      <img src={sender.profileImageUrl} alt={sender.fullName} className="w-full h-full object-cover" />
+                    ) : (
+                      (sender?.fullName || 'U').charAt(0).toUpperCase()
+                    )}
+                    {sender?.isOnline && (
+                      <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 rounded-full border border-surface-100" />
+                    )}
+                  </button>
+                )}
+
+                <div className={['flex flex-col max-w-[70%]', isMe ? 'items-end' : 'items-start'].join(' ')}>
+                  {!isMe && (
+                    <button
+                      type="button"
+                      onClick={() => sender && onOpenProfile(sender)}
+                      className="text-xs text-slate-400 hover:text-cv-300 font-medium mb-0.5 ml-0.5 text-left cursor-pointer transition-colors"
+                    >
+                      {sender?.fullName || 'Unknown'}
+                    </button>
+                  )}
+                  <div
+                    className={[
+                      'px-3.5 py-2 rounded-xl text-sm break-words',
+                      isMe
+                        ? 'bg-cv-600 text-white rounded-tr-sm'
+                        : 'bg-surface-200 text-slate-200 rounded-tl-sm',
+                    ].join(' ')}
+                  >
+                    {msg.content}
+                  </div>
+                  <span className="text-[10px] text-slate-600 mt-0.5 px-0.5">
+                    {format(new Date(msg.createdAt), 'h:mm a')}
+                  </span>
+                </div>
+              </div>
+            )
+          })
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Input */}
+      <div className="px-5 py-3 border-t border-border-subtle flex-shrink-0 bg-surface-100/30">
+        <div className="flex items-end gap-2">
+          <textarea
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                handleSend()
+              }
+            }}
+            placeholder={`Message ${group.sectionCode} group… (Enter to send)`}
+            rows={1}
+            className="flex-1 resize-none input text-sm py-2.5 min-h-[42px] max-h-28"
+            style={{ scrollbarWidth: 'thin' }}
+          />
+          <button
+            onClick={handleSend}
+            disabled={!content.trim() || sendMut.isPending}
+            className="btn btn-primary p-2.5 flex-shrink-0 h-10"
+            aria-label="Send"
+          >
+            {sendMut.isPending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}
+
+// ─── User Profile Modal ───────────────────────────────────────────────────────
+function UserProfileModal({
+  user,
+  currentUserId,
+  onClose,
+  onStartChat,
+}: {
+  user: any
+  currentUserId?: string
+  onClose(): void
+  onStartChat(userId: string): void
+}) {
+  const isMe = String(user?._id || user?.id) === String(currentUserId)
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div className="card w-full max-w-sm overflow-hidden p-6 relative">
+        <button
+          onClick={onClose}
+          className="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors"
+        >
+          <X size={18} />
+        </button>
+
+        <div className="flex flex-col items-center text-center">
+          <div className="relative mb-3">
+            <div className="w-20 h-20 rounded-full bg-cv-800 border-2 border-cv-600 flex items-center justify-center text-2xl font-bold text-cv-200 overflow-hidden">
+              {user?.profileImageUrl ? (
+                <img src={user.profileImageUrl} alt={user.fullName} className="w-full h-full object-cover" />
+              ) : (
+                (user?.fullName || 'U').charAt(0).toUpperCase()
+              )}
+            </div>
+            {user?.isOnline && (
+              <span className="absolute bottom-1 right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-surface-100" />
+            )}
+          </div>
+
+          <h3 className="text-lg font-bold text-white">{user?.fullName || 'Student'}</h3>
+          <p className="text-xs text-cv-400 mt-0.5">{user?.email}</p>
+
+          <div className="flex items-center gap-2 mt-2">
+            {user?.year && (
+              <span className="badge badge-primary text-xs flex items-center gap-1">
+                <GraduationCap size={12} /> Year {user.year}
+              </span>
+            )}
+            <span
+              className={[
+                'badge text-xs',
+                user?.isOnline ? 'badge-success' : 'badge-muted',
+              ].join(' ')}
+            >
+              {user?.isOnline ? 'Online now' : 'Offline'}
+            </span>
+          </div>
+
+          {user?.bio && (
+            <p className="text-xs text-slate-300 mt-4 px-2 py-2 bg-surface-200 rounded-lg w-full text-left">
+              {user.bio}
+            </p>
+          )}
+
+          {!isMe && (
+            <div className="w-full mt-6">
+              <button
+                onClick={() => onStartChat(user?._id || user?.id)}
+                className="btn btn-primary w-full py-2 flex items-center justify-center gap-2 text-sm"
+              >
+                <MessageSquare size={16} />
+                <span>Send Direct Message</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ─── Group Members Modal ──────────────────────────────────────────────────────
+function GroupMembersModal({
+  group,
+  currentUserId,
+  onClose,
+  onStartChat,
+  onViewProfile,
+}: {
+  group: ClassGroup
+  currentUserId?: string
+  onClose(): void
+  onStartChat(userId: string): void
+  onViewProfile(member: any): void
+}) {
+  const { data: members, isLoading } = useQuery<GroupMember[]>({
+    queryKey: ['group-members', group._id],
+    queryFn: () => classGroupsApi.getMembers(group._id) as any,
+  })
+
+  const memberList = Array.isArray(members) ? members : []
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div className="card w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="p-4 border-b border-border-subtle flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+              <Users size={16} className="text-cv-400" />
+              <span>Group Members</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {groupTitle(group)} · {memberList.length} student{memberList.length !== 1 ? 's' : ''}
+            </p>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-white">
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Members list */}
+        <div className="flex-1 overflow-y-auto divide-y divide-border-subtle p-2">
+          {isLoading ? (
+            <div className="p-4 space-y-3">
+              {[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full rounded-lg" />)}
+            </div>
+          ) : memberList.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              No active members found in this group slot.
+            </div>
+          ) : (
+            memberList.map((m) => {
+              const isMe = String(m._id || m.id) === String(currentUserId)
+
+              return (
+                <div
+                  key={m._id || m.id}
+                  className="flex items-center justify-between p-3 hover:bg-surface-200/50 rounded-lg transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onViewProfile(m)}
+                    className="flex items-center gap-3 text-left min-w-0 flex-1 group"
+                  >
+                    <div className="relative flex-shrink-0">
+                      <div className="w-9 h-9 rounded-full bg-surface-200 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 group-hover:ring-2 group-hover:ring-cv-400 transition-all overflow-hidden">
+                        {m.profileImageUrl ? (
+                          <img src={m.profileImageUrl} alt={m.fullName} className="w-full h-full object-cover" />
+                        ) : (
+                          (m.fullName || 'U').charAt(0).toUpperCase()
+                        )}
+                      </div>
+                      {m.isOnline && (
+                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-surface-100" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-white truncate group-hover:text-cv-300 transition-colors">
+                        {m.fullName} {isMe && <span className="text-2xs text-slate-500 font-normal">(You)</span>}
+                      </p>
+                      <p className="text-xs text-slate-400 truncate">{m.email}</p>
+                    </div>
+                  </button>
+
+                  {!isMe && (
+                    <button
+                      onClick={() => onStartChat(m._id || m.id)}
+                      className="btn-primary btn-xs flex items-center gap-1.5 ml-2 flex-shrink-0"
+                      title="Send personal direct message"
+                    >
+                      <MessageSquare size={12} />
+                      <span>Message</span>
+                    </button>
+                  )}
+                </div>
+              )
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

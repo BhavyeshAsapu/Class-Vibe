@@ -1,0 +1,281 @@
+import { Router, Request, Response } from 'express';
+import { Types } from 'mongoose';
+import multer from 'multer';
+import sharp from 'sharp';
+import fs from 'fs';
+import path from 'path';
+import { authenticate } from '../middleware/auth';
+import { generalRateLimit, fileUploadRateLimit } from '../middleware/rateLimiter';
+import { User } from '../models/User';
+import { sendSuccess, sendError } from '../utils/response';
+import { escapeRegex } from '../utils/sanitize';
+import { logger } from '../config/logger';
+
+const router = Router();
+router.use(authenticate);
+router.use(generalRateLimit);
+
+/**
+ * GET /api/users/search
+ * Search for users within the same organization.
+ */
+router.get('/search', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    const orgId = req.user?.organizationId;
+    if (!userId || !orgId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
+
+    const { q, department, year, section, limit: rawLimit } = req.query;
+    const limit = Math.min(50, Math.max(1, Number(rawLimit) || 20));
+
+    const filter: Record<string, unknown> = {
+      organizationId: new Types.ObjectId(orgId),
+      _id: { $ne: new Types.ObjectId(userId) },
+    };
+
+    if (department) filter.department = { $regex: escapeRegex(String(department).trim()), $options: 'i' };
+    if (year) filter.currentYear = Number(year);
+    if (section) filter.section = { $regex: escapeRegex(String(section).trim()), $options: 'i' };
+
+    if (q) {
+      const rawQs = String(q).trim();
+      const qs = escapeRegex(rawQs);
+      if (rawQs.length >= 2) {
+        filter.$or = [
+          { fullName: { $regex: qs, $options: 'i' } },
+          { studentId: { $regex: qs, $options: 'i' } },
+          { department: { $regex: qs, $options: 'i' } },
+        ];
+      }
+    }
+
+    const users = await User.find(filter)
+      .select('fullName email studentId profileImageUrl currentYear department section isOnline lastSeen')
+      .limit(limit)
+      .lean();
+
+    sendSuccess(res, users);
+  } catch (error) {
+    logger.error('User search error', { error: (error as Error).message });
+    sendError(res, 500, 'INTERNAL_ERROR', 'Search failed');
+  }
+});
+
+/**
+ * GET /api/users/me
+ * Get current user's full profile.
+ */
+router.get('/me', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
+
+    const user = await User.findById(userId)
+      .populate('organizationId', 'name isActive')
+      .lean();
+
+    if (!user) { sendError(res, 404, 'NOT_FOUND', 'User not found'); return; }
+
+    sendSuccess(res, {
+      ...user,
+      year:           user.year ?? user.currentYear ?? null,
+      organizationId: user.organizationId
+        ? (user.organizationId as any)._id?.toString() ?? user.organizationId.toString()
+        : null,
+    });
+  } catch (error) {
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to get profile');
+  }
+});
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed'));
+    }
+  },
+});
+
+/**
+ * POST /api/users/me/avatar
+ * Upload and process profile avatar (converts to WebP, 256x256, cropped)
+ */
+router.post('/me/avatar', fileUploadRateLimit, upload.single('avatar'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
+
+    if (!req.file) {
+      sendError(res, 400, 'NO_FILE', 'Please select an image file to upload');
+      return;
+    }
+
+    const uploadDir = path.join(process.cwd(), 'uploads', 'avatars');
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+
+    const filename = `${userId}-${Date.now()}.webp`;
+    const filepath = path.join(uploadDir, filename);
+
+    // Process image with Sharp: resize to 256x256, crop to square, convert to webp
+    await sharp(req.file.buffer)
+      .resize(256, 256, { fit: 'cover', position: 'center' })
+      .webp({ quality: 85 })
+      .toFile(filepath);
+
+    const profileImageUrl = `/uploads/avatars/${filename}`;
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { profileImageUrl },
+      { new: true }
+    ).select('profileImageUrl fullName email');
+
+    sendSuccess(res, {
+      profileImageUrl,
+      user,
+      message: 'Profile picture updated successfully',
+    });
+  } catch (error) {
+    logger.error('POST /users/me/avatar error', { error: (error as Error).message });
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to upload profile picture');
+  }
+});
+
+/**
+ * PATCH /api/users/me
+ * Update current user's editable profile fields.
+ */
+router.patch('/me', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
+
+    const allowed = ['fullName', 'bio', 'currentYear', 'department', 'section', 'group', 'spaceStatus'];
+    const updates: Record<string, unknown> = {};
+    allowed.forEach((k) => { if (k in req.body) updates[k] = req.body[k]; });
+
+    const user = await User.findByIdAndUpdate(userId, updates, { new: true })
+      .populate('organizationId', 'name shortName currentAcademicYear currentSemester');
+
+    if (!user) { sendError(res, 404, 'NOT_FOUND', 'User not found'); return; }
+
+    sendSuccess(res, user);
+  } catch (error) {
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update profile');
+  }
+});
+
+/**
+ * PATCH /api/users/me/privacy
+ */
+router.patch('/me/privacy', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
+
+    const allowed = ['whoCanSendFriendRequests', 'whoCanSendMessages', 'allowAcademicHelpRequests', 'showOnlineStatus', 'showLastSeen', 'profileVisibility'];
+    const updates: Record<string, unknown> = {};
+    allowed.forEach((k) => { if (k in req.body) updates[`privacySettings.${k}`] = req.body[k]; });
+
+    const user = await User.findByIdAndUpdate(userId, updates, { new: true });
+    if (!user) { sendError(res, 404, 'NOT_FOUND', 'User not found'); return; }
+
+    sendSuccess(res, user.privacySettings);
+  } catch (error) {
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update privacy settings');
+  }
+});
+
+/**
+ * PATCH /api/users/me/notifications
+ */
+router.patch('/me/notifications', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
+
+    const allowed = ['messages', 'friendRequests', 'academicHelp', 'mentions', 'classGroupMessages'];
+    const updates: Record<string, unknown> = {};
+    allowed.forEach((k) => { if (k in req.body) updates[`notificationSettings.${k}`] = req.body[k]; });
+
+    const user = await User.findByIdAndUpdate(userId, updates, { new: true });
+    if (!user) { sendError(res, 404, 'NOT_FOUND', 'User not found'); return; }
+
+    sendSuccess(res, user.notificationSettings);
+  } catch (error) {
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update notification settings');
+  }
+});
+
+/**
+ * PATCH /api/users/me/year
+ * Update the authenticated student's academic year (1–4).
+ * Syncs timetable year and group memberships immediately.
+ */
+router.patch('/me/year', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
+
+    const { year } = req.body;
+    if (![1, 2, 3, 4].includes(Number(year))) {
+      sendError(res, 400, 'INVALID_YEAR', 'Year must be 1, 2, 3, or 4'); return;
+    }
+
+    const user = await User.findById(userId);
+    if (!user) { sendError(res, 404, 'NOT_FOUND', 'User not found'); return; }
+
+    if (user.role !== 'STUDENT' as any) {
+      sendError(res, 403, 'FORBIDDEN', 'Only students can update year'); return;
+    }
+
+    user.year = Number(year);
+    user.currentYear = Number(year);
+    await user.save();
+
+    const { StudentTimetable } = await import('../models/StudentTimetable');
+    await StudentTimetable.updateOne({ userId: user._id }, { year: Number(year) });
+
+    const { syncStudentGroups } = await import('../services/groupService');
+    await syncStudentGroups(userId);
+
+    const updated = await User.findById(userId).populate('organizationId', 'name').lean();
+
+    sendSuccess(res, updated);
+  } catch (error) {
+    logger.error('PATCH /users/me/year error', { error: (error as Error).message });
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update year');
+  }
+});
+
+/**
+ * GET /api/users/:userId
+ * Get another user's public profile.
+ */
+router.get('/:userId', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const meId = req.user?.id;
+    const userId = String(req.params['userId']);
+    if (!meId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
+    if (!Types.ObjectId.isValid(userId)) { sendError(res, 400, 'INVALID_ID', 'Invalid user ID'); return; }
+
+    const user = await User.findById(userId)
+      .select('-password -twoFactorSecret -failedLoginAttempts -lockedUntil -privacySettings -notificationSettings')
+      .populate('organizationId', 'name shortName')
+      .lean();
+
+    if (!user) { sendError(res, 404, 'NOT_FOUND', 'User not found'); return; }
+
+    sendSuccess(res, user);
+  } catch (error) {
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to get user profile');
+  }
+});
+
+export default router;

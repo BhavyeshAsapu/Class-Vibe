@@ -1,0 +1,149 @@
+/**
+ * socketServer.ts — Minimal stub
+ *
+ * The original Socket.IO server relied on the old Chat/Message system which
+ * has been removed. Class-group messaging now uses regular HTTP endpoints
+ * (GET /class-groups/:id/messages, POST /class-groups/:id/messages).
+ *
+ * This stub starts a Socket.IO server that only handles:
+ *   - Authentication (user online/offline presence)
+ *   - Notification push (emitted from REST handlers)
+ */
+import { Server as HttpServer } from 'http';
+import { Server as SocketIOServer, Socket } from 'socket.io';
+import { verifyAccessToken } from '../auth/tokenService';
+import { Session } from '../models/Session';
+import { User } from '../models/User';
+import { logger } from '../config/logger';
+import { AccountStatus } from '../types/index';
+
+const ACCESS_TOKEN_COOKIE = 'cv_access_token';
+
+interface AuthenticatedSocket extends Socket {
+  userId: string;
+  sessionId: string;
+}
+
+// Global io instance so REST handlers can emit events
+let ioInstance: SocketIOServer | null = null;
+const userSocketsMap = new Map<string, Set<string>>();
+
+export function getIO(): SocketIOServer | null {
+  return ioInstance;
+}
+
+export function getOnlineUserIds(): Set<string> {
+  return new Set(userSocketsMap.keys());
+}
+
+export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
+  const io = new SocketIOServer(httpServer, {
+    cors: {
+      origin: process.env['FRONTEND_URL'] || 'http://localhost:5173',
+      credentials: true,
+    },
+    pingTimeout: 60_000,
+    pingInterval: 25_000,
+  });
+
+  ioInstance = io;
+
+  // ── Auth middleware ─────────────────────────────────────────────────────────
+  io.use(async (socket, next) => {
+    try {
+      const cookieHeader = socket.handshake.headers.cookie || '';
+      const match = cookieHeader.match(new RegExp(`${ACCESS_TOKEN_COOKIE}=([^;]+)`));
+      const token = match?.[1] || socket.handshake.auth?.token;
+
+      if (!token) return next(new Error('Authentication required'));
+
+      const payload = verifyAccessToken(token);
+      if (!payload?.sub || !payload?.sessionId) return next(new Error('Invalid token'));
+
+      const session = await Session.findOne({ sessionId: payload.sessionId, isValid: true });
+      if (!session || session.expiresAt < new Date()) return next(new Error('Session expired'));
+
+      const user = await User.findById(payload.sub).select('accountStatus');
+      if (!user || user.accountStatus !== AccountStatus.ACTIVE) {
+        return next(new Error('Account not active'));
+      }
+
+      (socket as AuthenticatedSocket).userId    = payload.sub;
+      (socket as AuthenticatedSocket).sessionId = payload.sessionId;
+      next();
+    } catch (err) {
+      next(new Error('Authentication failed'));
+    }
+  });
+
+  io.on('connection', async (rawSocket) => {
+    const socket = rawSocket as AuthenticatedSocket;
+    const userId = socket.userId;
+
+    logger.debug(`[WS] User ${userId} connected`);
+
+    let sockets = userSocketsMap.get(userId);
+    if (!sockets) {
+      sockets = new Set();
+      userSocketsMap.set(userId, sockets);
+    }
+    sockets.add(socket.id);
+
+    try {
+      await User.findByIdAndUpdate(userId, { isOnline: true, lastSeen: new Date() });
+    } catch { /* non-critical */ }
+
+    // Join user's personal room for targeted notifications
+    socket.join(`user:${userId}`);
+
+    // Join / leave class group room (verified membership)
+    socket.on('group:join', async (data: { groupId: string }) => {
+      if (data?.groupId) {
+        try {
+          const { isGroupMember } = await import('../services/groupService');
+          const isMember = await isGroupMember(userId, data.groupId);
+          if (isMember) {
+            socket.join(`group:${data.groupId}`);
+          } else {
+            logger.warn(`[WS] Blocked unauthorized group:join attempt`, { userId, groupId: data.groupId });
+          }
+        } catch {
+          /* ignore error */
+        }
+      }
+    });
+
+    socket.on('group:leave', (data: { groupId: string }) => {
+      if (data?.groupId) {
+        socket.leave(`group:${data.groupId}`);
+      }
+    });
+
+    // Real-time direct chat typing indicator relay
+    socket.on('direct:typing', (data: { recipientId: string; isTyping: boolean }) => {
+      if (data?.recipientId) {
+        io.to(`user:${data.recipientId}`).emit('direct:typing', {
+          senderId: userId,
+          isTyping: Boolean(data.isTyping),
+        });
+      }
+    });
+
+    socket.on('disconnect', async () => {
+      logger.debug(`[WS] User ${userId} disconnected`);
+      const userSockets = userSocketsMap.get(userId);
+      if (userSockets) {
+        userSockets.delete(socket.id);
+        if (userSockets.size === 0) {
+          userSocketsMap.delete(userId);
+          try {
+            await User.findByIdAndUpdate(userId, { isOnline: false, lastSeen: new Date() });
+          } catch { /* non-critical */ }
+        }
+      }
+    });
+  });
+
+  logger.info('✅ WebSocket server started (minimal presence mode)');
+  return io;
+}
