@@ -48,6 +48,8 @@ export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
         return callback(null, false);
       },
       credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
     },
     pingTimeout: 60_000,
     pingInterval: 25_000,

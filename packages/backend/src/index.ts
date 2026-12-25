@@ -66,21 +66,23 @@ app.use(
 );
 
 // ── CORS ──────────────────────────────────────────────────────────────────────
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (isOriginAllowed(origin)) {
-        return callback(null, true);
-      }
-      logger.warn('CORS blocked unauthorized origin', { origin });
-      return callback(null, false);
-    },
-    credentials:     true,
-    methods:         ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders:  ['Content-Type', 'Authorization', 'X-Requested-With'],
-    exposedHeaders:  ['X-RateLimit-Limit', 'X-RateLimit-Remaining'],
-  })
-);
+const corsOptions: cors.CorsOptions = {
+  origin: (origin, callback) => {
+    if (isOriginAllowed(origin)) {
+      return callback(null, true);
+    }
+    logger.warn('CORS blocked unauthorized origin', { origin, allowedOrigins });
+    return callback(null, false);
+  },
+  credentials:          true,
+  methods:              ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders:       ['Content-Type', 'Authorization', 'X-Requested-With'],
+  exposedHeaders:       ['X-RateLimit-Limit', 'X-RateLimit-Remaining'],
+  optionsSuccessStatus: 204,
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 // ── Body Parsing ──────────────────────────────────────────────────────────────
 app.use(express.json({ limit: '5mb' }));
@@ -186,6 +188,7 @@ async function startServer(): Promise<void> {
 
     httpServer.listen(config.PORT, () => {
       logger.info(`🚀 ClassVibe API running on port ${config.PORT} [${config.NODE_ENV}]`);
+      logger.info(`🌐 Allowed CORS origins: ${allowedOrigins.join(', ')}`);
       logger.info(`📡 WebSocket server active`);
       logger.info(`🔗 Health: http://localhost:${config.PORT}/health`);
     });

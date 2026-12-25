@@ -50,6 +50,7 @@ const envSchema = z.object({
   
   // App / Routing
   FRONTEND_URL: z.string().default('http://localhost:5173'),
+  CORS_ORIGIN: optionalNonEmpty(z.string()),
   CORS_ORIGINS: optionalNonEmpty(z.string()),
   COOKIE_SAME_SITE: optionalNonEmpty(z.enum(['strict', 'lax', 'none'])),
   COOKIE_DOMAIN: optionalNonEmpty(z.string()),
@@ -74,21 +75,55 @@ export const isDevelopment = config.NODE_ENV === 'development';
 export const isProduction = config.NODE_ENV === 'production';
 export const isTest = config.NODE_ENV === 'test';
 
+const EXPLICIT_ALLOWED_ORIGINS = ['https://classvibe.bhavvi.dev'];
+const DEV_ALLOWED_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+
+function normalizeOrigin(value: string): string | null {
+  const trimmed = value
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim()
+    .replace(/\/+$/, '');
+  if (!trimmed || trimmed === '*') return null;
+
+  // Ensure configured bare hostnames (e.g. classvibe.bhavvi.dev) get a scheme
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : /^(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(trimmed)
+      ? `http://${trimmed}`
+      : `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname || parsed.hostname.includes('*')) return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function getAllowedOrigins(): string[] {
-  const raw = [config.FRONTEND_URL, config.CORS_ORIGINS]
+  const raw = [config.FRONTEND_URL, config.CORS_ORIGIN, config.CORS_ORIGINS]
     .filter(Boolean)
     .join(',');
 
-  const normalized = raw
+  const configured = raw
     .split(',')
-    .map((origin) => origin.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
+    .map(normalizeOrigin)
+    .filter((origin): origin is string => Boolean(origin));
 
-  return Array.from(new Set(normalized));
+  const origins = [
+    ...EXPLICIT_ALLOWED_ORIGINS,
+    ...(config.NODE_ENV !== 'production' ? DEV_ALLOWED_ORIGINS : []),
+    ...configured,
+  ];
+
+  return Array.from(new Set(origins));
 }
 
 export function isOriginAllowed(origin: string | undefined): boolean {
   if (!origin) return true;
-  const normalizedOrigin = origin.trim().replace(/\/+$/, '');
-  return getAllowedOrigins().includes(normalizedOrigin);
+  const normalized = origin.trim().replace(/\/+$/, '').toLowerCase();
+  return getAllowedOrigins().includes(normalized);
 }
