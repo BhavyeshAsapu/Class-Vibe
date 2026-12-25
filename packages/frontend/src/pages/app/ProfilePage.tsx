@@ -2,7 +2,7 @@ import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { User, Mail, Building2, GraduationCap, Edit2, Check, X, Camera, Loader2, BookOpen } from 'lucide-react'
 import { useAuthStore } from '@/store'
-import { usersApi } from '@/api'
+import { usersApi, resolveAssetUrl } from '@/api'
 import { Skeleton } from '@/components/ui/Skeleton'
 
 const YEAR_LABELS: Record<number, string> = { 1: '1st Year', 2: '2nd Year', 3: '3rd Year', 4: '4th Year' }
@@ -109,7 +109,7 @@ export function ProfilePage() {
               >
                 {currentUser.profileImageUrl ? (
                   <img
-                    src={currentUser.profileImageUrl}
+                    src={resolveAssetUrl(currentUser.profileImageUrl)}
                     alt={currentUser.fullName}
                     className="w-20 h-20 rounded-full object-cover border-2 border-border-default group-hover:opacity-75 transition-opacity"
                   />

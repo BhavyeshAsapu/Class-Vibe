@@ -4,6 +4,12 @@ import { z } from 'zod';
 
 dotenv.config({ path: path.join(__dirname, '../../.env') });
 
+const optionalNonEmpty = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    schema.optional()
+  );
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.string().default('5000').transform(Number),
@@ -42,8 +48,12 @@ const envSchema = z.object({
   INITIAL_ADMIN_EMAIL: z.string().email().optional(),
   INITIAL_ADMIN_PASSWORD: z.string().min(12).optional(),
   
-  // App
+  // App / Routing
   FRONTEND_URL: z.string().default('http://localhost:5173'),
+  CORS_ORIGINS: optionalNonEmpty(z.string()),
+  COOKIE_SAME_SITE: optionalNonEmpty(z.enum(['strict', 'lax', 'none'])),
+  COOKIE_DOMAIN: optionalNonEmpty(z.string()),
+  TRUST_PROXY_HOPS: optionalNonEmpty(z.coerce.number().int().min(0).max(5)),
   MAX_FILE_SIZE_MB: z.string().default('5').transform(Number),
   
   // Message Expiry Default (hours)
@@ -63,3 +73,22 @@ export const config = parsedEnv.data;
 export const isDevelopment = config.NODE_ENV === 'development';
 export const isProduction = config.NODE_ENV === 'production';
 export const isTest = config.NODE_ENV === 'test';
+
+export function getAllowedOrigins(): string[] {
+  const raw = [config.FRONTEND_URL, config.CORS_ORIGINS]
+    .filter(Boolean)
+    .join(',');
+
+  const normalized = raw
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+  return Array.from(new Set(normalized));
+}
+
+export function isOriginAllowed(origin: string | undefined): boolean {
+  if (!origin) return true;
+  const normalizedOrigin = origin.trim().replace(/\/+$/, '');
+  return getAllowedOrigins().includes(normalizedOrigin);
+}

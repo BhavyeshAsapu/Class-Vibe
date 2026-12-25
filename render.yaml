@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: classvibe-backend
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build --workspace=packages/backend
+    startCommand: npm run start --workspace=packages/backend
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: FRONTEND_URL
+        value: https://classvibe.bhavvi.dev
+      - key: CORS_ORIGINS
+        value: ""
+      - key: COOKIE_SAME_SITE
+        value: strict
+      - key: COOKIE_DOMAIN
+        value: ""
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        value: noreply@bhavvi.dev
+      - key: INITIAL_ADMIN_EMAIL
+        sync: false
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false

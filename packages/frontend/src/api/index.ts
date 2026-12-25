@@ -2,9 +2,34 @@ import axios from 'axios'
 import type { ApiResponse } from '@/types'
 import { useAuthStore } from '@/store'
 
+// ─── Environment-aware Backend Routing ───────────────────────────────────────
+const rawApiUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
+
+export const API_BASE_URL = rawApiUrl
+  ? (rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`)
+  : '/api'
+
+export const BACKEND_ORIGIN = rawApiUrl
+  ? rawApiUrl.replace(/\/api$/, '')
+  : ''
+
+const rawSocketUrl = (import.meta.env.VITE_SOCKET_URL || '').trim().replace(/\/+$/, '')
+
+export const SOCKET_URL = rawSocketUrl || BACKEND_ORIGIN || '/'
+
+/**
+ * Resolve a backend-served relative asset path (e.g. /uploads/avatars/...)
+ * against BACKEND_ORIGIN when frontend and backend live on different origins.
+ */
+export function resolveAssetUrl(url?: string): string | undefined {
+  if (!url) return undefined
+  if (/^(https?:|data:|blob:)/i.test(url)) return url
+  return `${BACKEND_ORIGIN}${url.startsWith('/') ? url : `/${url}`}`
+}
+
 // ─── Axios instance ──────────────────────────────────────────────────────────
 export const api = axios.create({
-  baseURL: '/api',
+  baseURL: API_BASE_URL,
   withCredentials: true,
   timeout: 15_000,
   headers: { 'Content-Type': 'application/json' },

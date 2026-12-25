@@ -7,7 +7,7 @@ import cookieParser from 'cookie-parser';
 import compression from 'compression';
 import morgan from 'morgan';
 
-import { config } from './config/env';
+import { config, getAllowedOrigins, isOriginAllowed } from './config/env';
 import { connectDatabase, getDatabaseStatus } from './config/database';
 import { connectRedis, getRedisStatus } from './config/redis';
 import { logger } from './config/logger';
@@ -37,8 +37,9 @@ import academicHelpRoutes from './routes/academicHelp';
 import adminRoutes        from './routes/admin';
 import spaceRoutes        from './routes/space';
 
-const app        = express();
-const httpServer = http.createServer(app);
+const app          = express();
+const httpServer   = http.createServer(app);
+const allowedOrigins = getAllowedOrigins();
 
 // ── Security Middleware ───────────────────────────────────────────────────────
 app.use(
@@ -49,8 +50,8 @@ app.use(
         defaultSrc: ["'self'"],
         scriptSrc:  ["'self'"],
         styleSrc:   ["'self'", "'unsafe-inline'"],
-        imgSrc:     ["'self'", 'data:', 'blob:'],
-        connectSrc: ["'self'", 'wss:', 'ws:'],
+        imgSrc:     ["'self'", 'data:', 'blob:', ...allowedOrigins],
+        connectSrc: ["'self'", 'wss:', 'ws:', ...allowedOrigins],
         fontSrc:    ["'self'"],
         objectSrc:  ["'none'"],
         mediaSrc:   ["'self'"],
@@ -67,7 +68,13 @@ app.use(
 // ── CORS ──────────────────────────────────────────────────────────────────────
 app.use(
   cors({
-    origin:          config.FRONTEND_URL,
+    origin: (origin, callback) => {
+      if (isOriginAllowed(origin)) {
+        return callback(null, true);
+      }
+      logger.warn('CORS blocked unauthorized origin', { origin });
+      return callback(null, false);
+    },
     credentials:     true,
     methods:         ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders:  ['Content-Type', 'Authorization', 'X-Requested-With'],
@@ -94,8 +101,9 @@ if (config.NODE_ENV !== 'test') {
 }
 
 // ── Trust Proxy ───────────────────────────────────────────────────────────────
-if (config.NODE_ENV === 'production') {
-  app.set('trust proxy', 1);
+const trustProxyHops = config.TRUST_PROXY_HOPS ?? (config.NODE_ENV === 'production' ? 1 : 0);
+if (trustProxyHops > 0) {
+  app.set('trust proxy', trustProxyHops);
 }
 
 // ── Health Checks ─────────────────────────────────────────────────────────────

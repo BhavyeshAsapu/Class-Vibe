@@ -15,6 +15,7 @@ import { verifyAccessToken } from '../auth/tokenService';
 import { Session } from '../models/Session';
 import { User } from '../models/User';
 import { logger } from '../config/logger';
+import { isOriginAllowed } from '../config/env';
 import { AccountStatus } from '../types/index';
 
 const ACCESS_TOKEN_COOKIE = 'cv_access_token';
@@ -39,7 +40,13 @@ export function getOnlineUserIds(): Set<string> {
 export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
   const io = new SocketIOServer(httpServer, {
     cors: {
-      origin: process.env['FRONTEND_URL'] || 'http://localhost:5173',
+      origin: (origin, callback) => {
+        if (isOriginAllowed(origin)) {
+          return callback(null, true);
+        }
+        logger.warn('[WS] Blocked unauthorized origin', { origin });
+        return callback(null, false);
+      },
       credentials: true,
     },
     pingTimeout: 60_000,

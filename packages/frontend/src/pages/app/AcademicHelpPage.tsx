@@ -6,7 +6,7 @@ import {
   User, Users, X, Eye, MessageSquare, Check, Star,
 } from 'lucide-react'
 import { formatDistanceToNow, parseISO } from 'date-fns'
-import { academicHelpApi, timetableApi, directChatsApi } from '@/api'
+import { academicHelpApi, timetableApi, directChatsApi, resolveAssetUrl } from '@/api'
 import { useAuthStore, useNotificationStore } from '@/store'
 import type { AcademicHelpRequest, TimetableSlot, SectionCode } from '@/types'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -67,7 +67,7 @@ function ClassmatesPreviewModal({
               <div className="relative flex-shrink-0">
                 <div className="w-9 h-9 rounded-full bg-surface-200 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 overflow-hidden">
                   {st.profileImageUrl ? (
-                    <img src={st.profileImageUrl} alt={st.fullName} className="w-full h-full object-cover" />
+                    <img src={resolveAssetUrl(st.profileImageUrl)} alt={st.fullName} className="w-full h-full object-cover" />
                   ) : (
                     (st.fullName || 'U').charAt(0).toUpperCase()
                   )}
@@ -117,7 +117,7 @@ function HelpUserProfileModal({
           <div className="relative mb-3">
             <div className="w-16 h-16 rounded-full bg-cv-800 border-2 border-cv-600 flex items-center justify-center text-xl font-bold text-cv-200 overflow-hidden">
               {user?.profileImageUrl ? (
-                <img src={user.profileImageUrl} alt={user.fullName} className="w-full h-full object-cover" />
+                <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
               ) : (
                 (user?.fullName || 'U').charAt(0).toUpperCase()
               )}
@@ -432,7 +432,7 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
                             <div className="flex items-center gap-2.5 min-w-0">
                               <div className="w-8 h-8 rounded-full bg-surface-300 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 flex-shrink-0 overflow-hidden">
                                 {st.profileImageUrl ? (
-                                  <img src={st.profileImageUrl} alt={st.fullName} className="w-full h-full object-cover" />
+                                  <img src={resolveAssetUrl(st.profileImageUrl)} alt={st.fullName} className="w-full h-full object-cover" />
                                 ) : (
                                   (st.fullName || 'U').charAt(0).toUpperCase()
                                 )}
@@ -596,7 +596,7 @@ function RequestCard({
             <div className="relative flex-shrink-0">
               <div className="w-8 h-8 rounded-full bg-surface-300 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 group-hover:ring-2 group-hover:ring-cv-400 transition-all overflow-hidden">
                 {other.profileImageUrl ? (
-                  <img src={other.profileImageUrl} alt={other.fullName} className="w-full h-full object-cover" />
+                  <img src={resolveAssetUrl(other.profileImageUrl)} alt={other.fullName} className="w-full h-full object-cover" />
                 ) : (
                   (other.fullName || 'U').charAt(0).toUpperCase()
                 )}

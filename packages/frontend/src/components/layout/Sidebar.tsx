@@ -5,7 +5,7 @@ import {
   BookOpen, MessageCircle, Send, Compass,
 } from 'lucide-react'
 import { useAuthStore, useUIStore, useNotificationStore } from '@/store'
-import { authApi } from '@/api'
+import { authApi, resolveAssetUrl } from '@/api'
 import { UserRole } from '@/types'
 import { clsx } from 'clsx'
 
@@ -208,7 +208,7 @@ export function Sidebar() {
             <div className="relative flex-shrink-0">
               <div className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center text-xs font-semibold text-white overflow-hidden border border-border-default">
                 {user.profileImageUrl ? (
-                  <img src={user.profileImageUrl} alt={user.fullName} className="w-full h-full object-cover" />
+                  <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
                 ) : (
                   user.fullName?.charAt(0).toUpperCase() || 'U'
                 )}

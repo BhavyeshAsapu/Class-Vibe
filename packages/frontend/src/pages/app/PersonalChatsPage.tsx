@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { directChatsApi } from '@/api'
+import { directChatsApi, resolveAssetUrl } from '@/api'
 import { useAuthStore, useNotificationStore } from '@/store'
 import { useSocket } from '@/hooks/useSocket'
 import type { DirectChat, DirectChatMessage } from '@/types'
@@ -109,7 +109,7 @@ export function PersonalChatsPage() {
                     <div className="relative flex-shrink-0">
                       <div className="w-9 h-9 rounded-full bg-surface-200 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 overflow-hidden">
                         {other?.profileImageUrl ? (
-                          <img src={other.profileImageUrl} alt={other.fullName} className="w-full h-full object-cover" />
+                          <img src={resolveAssetUrl(other.profileImageUrl)} alt={other.fullName} className="w-full h-full object-cover" />
                         ) : (
                           (other?.fullName || 'U').charAt(0).toUpperCase()
                         )}
@@ -269,7 +269,7 @@ function ChatPanel({
           <div className="relative">
             <div className="w-9 h-9 rounded-full bg-surface-200 border border-border-subtle flex items-center justify-center text-sm font-bold text-slate-200 overflow-hidden">
               {other?.profileImageUrl ? (
-                <img src={other.profileImageUrl} alt={other.fullName} className="w-full h-full object-cover" />
+                <img src={resolveAssetUrl(other.profileImageUrl)} alt={other.fullName} className="w-full h-full object-cover" />
               ) : (
                 (other?.fullName || 'U').charAt(0).toUpperCase()
               )}
@@ -412,7 +412,7 @@ function ProfileModal({ user, onClose }: { user: any; onClose(): void }) {
         <div className="p-5 text-center flex flex-col items-center">
           <div className="w-16 h-16 rounded-full bg-cv-800 border-2 border-cv-500 flex items-center justify-center text-xl font-bold text-white overflow-hidden mb-3">
             {user?.profileImageUrl ? (
-              <img src={user.profileImageUrl} alt={user.fullName} className="w-full h-full object-cover" />
+              <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
             ) : (
               (user?.fullName || 'U').charAt(0).toUpperCase()
             )}

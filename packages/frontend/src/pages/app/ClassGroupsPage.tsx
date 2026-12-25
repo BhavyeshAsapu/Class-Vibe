@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { classGroupsApi, directChatsApi } from '@/api'
+import { classGroupsApi, directChatsApi, resolveAssetUrl } from '@/api'
 import { useAuthStore, useNotificationStore } from '@/store'
 import { useSocket } from '@/hooks/useSocket'
 import type { ClassGroup, ClassGroupMessage, GroupMember } from '@/types'
@@ -351,7 +351,7 @@ function GroupChatPanel({
                     className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center flex-shrink-0 text-xs font-bold text-cv-300 mt-0.5 hover:ring-2 hover:ring-cv-400 transition-all cursor-pointer relative overflow-hidden"
                   >
                     {sender?.profileImageUrl ? (
-                      <img src={sender.profileImageUrl} alt={sender.fullName} className="w-full h-full object-cover" />
+                      <img src={resolveAssetUrl(sender.profileImageUrl)} alt={sender.fullName} className="w-full h-full object-cover" />
                     ) : (
                       (sender?.fullName || 'U').charAt(0).toUpperCase()
                     )}
@@ -451,7 +451,7 @@ function UserProfileModal({
           <div className="relative mb-3">
             <div className="w-20 h-20 rounded-full bg-cv-800 border-2 border-cv-600 flex items-center justify-center text-2xl font-bold text-cv-200 overflow-hidden">
               {user?.profileImageUrl ? (
-                <img src={user.profileImageUrl} alt={user.fullName} className="w-full h-full object-cover" />
+                <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
               ) : (
                 (user?.fullName || 'U').charAt(0).toUpperCase()
               )}
@@ -570,7 +570,7 @@ function GroupMembersModal({
                     <div className="relative flex-shrink-0">
                       <div className="w-9 h-9 rounded-full bg-surface-200 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 group-hover:ring-2 group-hover:ring-cv-400 transition-all overflow-hidden">
                         {m.profileImageUrl ? (
-                          <img src={m.profileImageUrl} alt={m.fullName} className="w-full h-full object-cover" />
+                          <img src={resolveAssetUrl(m.profileImageUrl)} alt={m.fullName} className="w-full h-full object-cover" />
                         ) : (
                           (m.fullName || 'U').charAt(0).toUpperCase()
                         )}

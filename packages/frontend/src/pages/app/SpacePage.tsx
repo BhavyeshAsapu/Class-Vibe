@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useAuthStore } from '@/store'
-import { spaceApi, directChatsApi } from '@/api'
+import { spaceApi, directChatsApi, resolveAssetUrl } from '@/api'
 
 // ─── Skeleton ─────────────────────────────────────────────────────────────────
 function CardSkeleton() {
@@ -37,7 +37,7 @@ function Avatar({ name, imageUrl, isOnline }: { name: string; imageUrl?: string;
     <div className="relative flex-shrink-0">
       <div className="w-11 h-11 rounded-full bg-cv-700 flex items-center justify-center text-white text-sm font-semibold overflow-hidden">
         {imageUrl
-          ? <img src={imageUrl} alt={name} className="w-full h-full object-cover" />
+          ? <img src={resolveAssetUrl(imageUrl)} alt={name} className="w-full h-full object-cover" />
           : initials
         }
       </div>

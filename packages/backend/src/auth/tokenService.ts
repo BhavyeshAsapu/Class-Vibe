@@ -181,11 +181,21 @@ export async function refreshAccessToken(
 /**
  * Get cookie options for secure token storage
  */
-export function getAccessTokenCookieOptions() {
+function getBaseCookieOptions() {
+  const sameSite = config.COOKIE_SAME_SITE ?? 'strict';
+  // Browsers require Secure=true when SameSite=None
+  const secure = config.NODE_ENV === 'production' || sameSite === 'none';
   return {
     httpOnly: true,
-    secure: config.NODE_ENV === 'production',
-    sameSite: 'strict' as const,
+    secure,
+    sameSite,
+    ...(config.COOKIE_DOMAIN ? { domain: config.COOKIE_DOMAIN.trim() } : {}),
+  };
+}
+
+export function getAccessTokenCookieOptions() {
+  return {
+    ...getBaseCookieOptions(),
     maxAge: 15 * 60 * 1000, // 15 minutes
     path: '/',
   };
@@ -193,9 +203,7 @@ export function getAccessTokenCookieOptions() {
 
 export function getRefreshTokenCookieOptions() {
   return {
-    httpOnly: true,
-    secure: config.NODE_ENV === 'production',
-    sameSite: 'strict' as const,
+    ...getBaseCookieOptions(),
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     path: '/api/auth/refresh',
   };
@@ -203,9 +211,7 @@ export function getRefreshTokenCookieOptions() {
 
 export function clearAuthCookieOptions() {
   return {
-    httpOnly: true,
-    secure: config.NODE_ENV === 'production',
-    sameSite: 'strict' as const,
+    ...getBaseCookieOptions(),
     maxAge: 0,
     path: '/',
   };
@@ -213,9 +219,7 @@ export function clearAuthCookieOptions() {
 
 export function clearRefreshTokenCookieOptions() {
   return {
-    httpOnly: true,
-    secure: config.NODE_ENV === 'production',
-    sameSite: 'strict' as const,
+    ...getBaseCookieOptions(),
     maxAge: 0,
     path: '/api/auth/refresh',
   };
