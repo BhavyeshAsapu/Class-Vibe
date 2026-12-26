@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Users, GraduationCap,
-  Bell, User, Settings, LogOut, ChevronLeft, ChevronRight,
-  BookOpen, MessageCircle, Send, Compass, X,
+  Bell, User, Settings, LogOut,
+  BookOpen, MessageCircle, Send, Compass, Menu,
 } from 'lucide-react'
 import { useAuthStore, useUIStore, useNotificationStore } from '@/store'
 import { useIsMobile } from '@/hooks/useIsMobile'
@@ -96,9 +96,9 @@ function NavItem({ to, icon: Icon, label, badge, collapsed, unreadCount, onNavig
         </div>
       )}
 
-      {/* Tooltip when collapsed */}
+      {/* Tooltip when collapsed (desktop hover only) */}
       {collapsed && (
-        <div className="absolute left-full ml-2 px-2 py-1 bg-surface-400 text-slate-100 text-xs rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+        <div className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-surface-400 text-slate-100 text-xs rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
           {label} {hasUnread ? `(${unreadCount})` : ''}
         </div>
       )}
@@ -106,18 +106,16 @@ function NavItem({ to, icon: Icon, label, badge, collapsed, unreadCount, onNavig
   )
 }
 
-export function Sidebar({ menuButtonRef }: { menuButtonRef?: React.RefObject<HTMLButtonElement> } = {}) {
+export function Sidebar() {
   const { user, logout } = useAuthStore()
-  const { sidebarCollapsed, toggleSidebar, mobileMenuOpen, setMobileMenuOpen } = useUIStore()
+  const { sidebarCollapsed, toggleSidebar, mobileMenuOpen, setMobileMenuOpen, toggleMobileMenu } = useUIStore()
   const { unreadCount, groupUnreadCount, directUnreadCount, academicHelpUnreadCount } = useNotificationStore()
   const isMobile = useIsMobile()
   const navigate = useNavigate()
-  const closeBtnRef = useRef<HTMLButtonElement>(null)
-  const prevMobileOpenRef = useRef(false)
+  const menuBtnRef = useRef<HTMLButtonElement>(null)
 
-  const effectiveCollapsed = isMobile ? false : sidebarCollapsed
+  const effectiveCollapsed = isMobile ? !mobileMenuOpen : sidebarCollapsed
   const isDrawerOpen = isMobile && mobileMenuOpen
-  const isDrawerHidden = isMobile && !mobileMenuOpen
 
   useEffect(() => {
     if (!isMobile && mobileMenuOpen) {
@@ -128,31 +126,14 @@ export function Sidebar({ menuButtonRef }: { menuButtonRef?: React.RefObject<HTM
   useEffect(() => {
     if (!isDrawerOpen) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false)
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false)
+        menuBtnRef.current?.focus({ preventScroll: true })
+      }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [isDrawerOpen, setMobileMenuOpen])
-
-  useEffect(() => {
-    const wasOpen = prevMobileOpenRef.current
-    prevMobileOpenRef.current = isDrawerOpen
-    if (!isMobile) return
-
-    if (!wasOpen && isDrawerOpen) {
-      const id = requestAnimationFrame(() => {
-        closeBtnRef.current?.focus({ preventScroll: true })
-      })
-      return () => cancelAnimationFrame(id)
-    }
-
-    if (wasOpen && !isDrawerOpen) {
-      const id = requestAnimationFrame(() => {
-        menuButtonRef?.current?.focus({ preventScroll: true })
-      })
-      return () => cancelAnimationFrame(id)
-    }
-  }, [isDrawerOpen, isMobile, menuButtonRef])
 
   const closeMobileMenu = () => {
     if (isMobile) setMobileMenuOpen(false)
@@ -186,6 +167,10 @@ export function Sidebar({ menuButtonRef }: { menuButtonRef?: React.RefObject<HTM
 
   return (
     <>
+      {/* Reserve slim rail width on mobile so main content never shifts when expanding */}
+      <div className="w-[58px] flex-shrink-0 md:hidden" aria-hidden="true" />
+
+      {/* Backdrop only when mobile menu is expanded over content */}
       {isDrawerOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/60 md:hidden"
@@ -196,20 +181,24 @@ export function Sidebar({ menuButtonRef }: { menuButtonRef?: React.RefObject<HTM
 
       <aside
         id="app-sidebar"
-        role={isMobile ? 'dialog' : undefined}
+        role={isDrawerOpen ? 'dialog' : undefined}
         aria-modal={isDrawerOpen ? true : undefined}
-        aria-label={isMobile ? 'Navigation menu' : undefined}
-        {...(isDrawerHidden ? ({ inert: '' } as any) : {})}
+        aria-label={isDrawerOpen ? 'Navigation menu' : 'Primary sidebar'}
         className={clsx(
           'flex flex-col bg-surface-100 border-r border-border-subtle flex-shrink-0',
-          'fixed inset-y-0 left-0 z-50 h-dvh w-[min(17.5rem,82dvw)] transition-transform duration-200 ease-out',
-          isDrawerOpen ? 'translate-x-0 visible' : '-translate-x-full invisible',
-          'md:static md:z-auto md:h-auto md:visible md:translate-x-0 md:transition-[width] md:duration-200',
+          'fixed inset-y-0 left-0 z-50 h-dvh transition-[width] duration-200 ease-out overflow-hidden',
+          isDrawerOpen ? 'w-[min(17.5rem,82dvw)] shadow-2xl' : 'w-[58px]',
+          'md:static md:z-auto md:h-auto md:shadow-none md:overflow-visible',
           effectiveCollapsed ? 'md:w-[64px]' : 'md:w-[260px]'
         )}
       >
         {/* ── Header ── */}
-        <div className="flex items-center justify-between px-4 py-4 border-b border-border-subtle min-h-[60px]">
+        <div
+          className={clsx(
+            'flex items-center border-b border-border-subtle min-h-[60px] flex-shrink-0',
+            effectiveCollapsed ? 'justify-center px-2 py-3' : 'justify-between px-4 py-4'
+          )}
+        >
           {!effectiveCollapsed && (
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-lg bg-cv-600 flex-shrink-0 flex items-center justify-center">
@@ -221,22 +210,21 @@ export function Sidebar({ menuButtonRef }: { menuButtonRef?: React.RefObject<HTM
               <span className="text-sm font-semibold text-white truncate">ClassVibe</span>
             </div>
           )}
+
+          {/* Unified 3-lines Menu toggle for both laptop and mobile */}
           <button
-            ref={closeBtnRef}
+            ref={menuBtnRef}
             type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="md:hidden inline-flex items-center justify-center w-10 h-10 -mr-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-200 transition-colors ml-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset"
-            aria-label="Close navigation menu"
+            onClick={isMobile ? toggleMobileMenu : toggleSidebar}
+            className={clsx(
+              'inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-300 hover:text-white hover:bg-surface-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset flex-shrink-0',
+              !effectiveCollapsed && 'ml-auto -mr-1.5'
+            )}
+            aria-label={effectiveCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!effectiveCollapsed}
+            aria-controls="app-sidebar"
           >
-            <X size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            className="hidden md:inline-flex btn-icon text-slate-500 hover:text-slate-300 ml-auto"
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {sidebarCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+            <Menu size={20} aria-hidden="true" />
           </button>
         </div>
 
@@ -258,7 +246,14 @@ export function Sidebar({ menuButtonRef }: { menuButtonRef?: React.RefObject<HTM
         )}
 
         {/* ── Navigation ── */}
-        <nav className="flex-1 px-2 py-3 overflow-y-auto scrollbar-none" role="navigation" aria-label="Main navigation">
+        <nav
+          className={clsx(
+            'flex-1 py-3 overflow-y-auto scrollbar-none',
+            effectiveCollapsed ? 'px-1.5 md:px-2' : 'px-2'
+          )}
+          role="navigation"
+          aria-label="Main navigation"
+        >
           <div className="space-y-0.5">
             {navItems.map(({ to, icon, label, badge, badgeKey }) => (
               <NavItem
@@ -276,7 +271,12 @@ export function Sidebar({ menuButtonRef }: { menuButtonRef?: React.RefObject<HTM
         </nav>
 
         {/* ── User footer ── */}
-        <div className="px-2 pb-3 pt-2 border-t border-border-subtle space-y-1">
+        <div
+          className={clsx(
+            'pb-3 pt-2 border-t border-border-subtle space-y-1',
+            effectiveCollapsed ? 'px-1.5 md:px-2' : 'px-2'
+          )}
+        >
           {user && (
             isAdmin ? (
               <div

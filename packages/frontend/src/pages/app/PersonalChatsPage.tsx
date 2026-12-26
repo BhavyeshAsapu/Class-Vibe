@@ -19,6 +19,34 @@ import {
 import { Skeleton } from '@/components/ui/Skeleton'
 import { format, formatDistanceToNow, parseISO } from 'date-fns'
 
+function safeTimeAgo(iso?: string): string | null {
+  if (!iso) return null
+  try {
+    const d = parseISO(iso)
+    if (Number.isNaN(d.getTime())) return null
+    return formatDistanceToNow(d, { addSuffix: false })
+  } catch {
+    return null
+  }
+}
+
+function safeFormatTime(value?: string): string {
+  if (!value) return ''
+  try {
+    const d = new Date(value)
+    if (Number.isNaN(d.getTime())) return ''
+    return format(d, 'h:mm a')
+  } catch {
+    return ''
+  }
+}
+
+function getOtherParticipant(participants: any[] | undefined, myId?: string): any | null {
+  if (!Array.isArray(participants)) return null
+  const valid = participants.filter((p) => p && typeof p === 'object')
+  return valid.find((p) => String(p._id || p.id) !== String(myId)) || valid[0] || null
+}
+
 // ─── Personal Chats Page ──────────────────────────────────────────────────────
 export function PersonalChatsPage() {
   const { user } = useAuthStore()
@@ -40,10 +68,10 @@ export function PersonalChatsPage() {
   const listRef = useRef<HTMLDivElement>(null)
   const backBtnRef = useRef<HTMLButtonElement>(null)
 
-  const { data: directChats, isLoading } = useQuery<DirectChat[]>({
+  const { data: directChats, isLoading, isError: chatsError, error: chatsErrObj, refetch: refetchChats } = useQuery<DirectChat[]>({
     queryKey: ['direct-chats'],
     queryFn: () => directChatsApi.getChats() as any,
-    refetchInterval: 5_000,
+    refetchInterval: 15_000,
   })
 
   const chatList = Array.isArray(directChats) ? directChats : []
@@ -175,6 +203,15 @@ export function PersonalChatsPage() {
             <div className="p-3 space-y-2">
               {[1, 2, 3].map((i) => <Skeleton key={i} className="h-14 w-full rounded-lg" />)}
             </div>
+          ) : chatsError ? (
+            <div className="px-4 py-8 text-center space-y-2">
+              <p className="text-xs text-red-400">
+                {(chatsErrObj as any)?.response?.data?.error?.message || 'Failed to load personal chats.'}
+              </p>
+              <button type="button" onClick={() => refetchChats()} className="btn-secondary btn-xs">
+                Retry
+              </button>
+            </div>
           ) : chatList.length === 0 ? (
             <div className="px-4 py-8 text-center">
               <MessageCircle size={28} className="text-slate-700 mx-auto mb-2" aria-hidden="true" />
@@ -186,10 +223,9 @@ export function PersonalChatsPage() {
           ) : (
             <div className="space-y-0.5 px-2">
               {chatList.map((chat) => {
-                const other: any =
-                  chat.participants.find((p: any) => String(p._id || p.id) !== String(myId)) ||
-                  chat.participants[0]
+                const other: any = getOtherParticipant(chat.participants, myId)
                 const isActive = activeChat?._id === chat._id
+                const timeAgo = safeTimeAgo(chat.lastMessageAt)
 
                 return (
                   <button
@@ -226,10 +262,8 @@ export function PersonalChatsPage() {
                       </p>
                     </div>
                     <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                      {chat.lastMessageAt && (
-                        <span className="text-2xs text-slate-500">
-                          {formatDistanceToNow(parseISO(chat.lastMessageAt), { addSuffix: false })}
-                        </span>
+                      {timeAgo && (
+                        <span className="text-2xs text-slate-500">{timeAgo}</span>
                       )}
                       {chat.unreadCount && chat.unreadCount > 0 ? (
                         <span className="min-w-[18px] h-[18px] rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center px-1 shadow-sm">
@@ -297,9 +331,7 @@ function ChatPanel({
   const { user } = useAuthStore()
   const queryClient = useQueryClient()
   const myId = user?._id ?? user?.id
-  const other: any =
-    chat.participants.find((p: any) => String(p._id || p.id) !== String(myId)) ||
-    chat.participants[0]
+  const other: any = getOtherParticipant(chat.participants, myId)
 
   const [content, setContent] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -348,10 +380,10 @@ function ChatPanel({
     }
   }
 
-  const { data: messages, isLoading } = useQuery<DirectChatMessage[]>({
+  const { data: messages, isLoading, isError: msgsError, refetch: refetchMsgs } = useQuery<DirectChatMessage[]>({
     queryKey: ['direct-messages', chat._id],
     queryFn: () => directChatsApi.getMessages(chat._id) as any,
-    refetchInterval: 4_000,
+    refetchInterval: 10_000,
   })
 
   const sendMut = useMutation({
@@ -466,6 +498,13 @@ function ChatPanel({
           <div className="space-y-3">
             {[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-3/4" />)}
           </div>
+        ) : msgsError ? (
+          <div className="flex flex-col items-center justify-center h-full text-center py-12 gap-2">
+            <p className="text-red-400 text-sm">Failed to load messages.</p>
+            <button type="button" onClick={() => refetchMsgs()} className="btn-secondary btn-sm">
+              Retry
+            </button>
+          </div>
         ) : msgList.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center py-12">
             <MessageCircle size={32} className="text-slate-700 mb-2" />
@@ -499,7 +538,7 @@ function ChatPanel({
                   </div>
                   <div className="flex items-center gap-1 mt-0.5 px-0.5">
                     <span className="text-[10px] text-slate-600">
-                      {format(new Date(msg.createdAt), 'h:mm a')}
+                      {safeFormatTime(msg.createdAt)}
                     </span>
                     {isMe && (
                       msg.isRead ? (
@@ -529,6 +568,11 @@ function ChatPanel({
 
       {/* Input */}
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-border-subtle flex-shrink-0 bg-surface-100/30">
+        {sendMut.isError && (
+          <p className="text-xs text-red-400 mb-2" role="alert">
+            Failed to send message. Please try again.
+          </p>
+        )}
         <div className="flex items-end gap-2">
           <textarea
             value={content}
@@ -562,12 +606,17 @@ function ChatPanel({
 // ─── Minimal Profile Modal ────────────────────────────────────────────────────
 function ProfileModal({ user, onClose }: { user: any; onClose(): void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="card w-full max-w-xs overflow-hidden">
-        <div className="p-4 border-b border-border-subtle flex items-center justify-between">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-4">
+      <div className="card w-full max-w-xs max-h-[90dvh] overflow-y-auto">
+        <div className="p-4 border-b border-border-subtle flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-white">Profile</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
-            <X size={16} />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex items-center justify-center w-10 h-10 -mr-2 rounded-lg text-slate-400 hover:text-white hover:bg-surface-200 transition-colors"
+          >
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
         <div className="p-5 text-center flex flex-col items-center">

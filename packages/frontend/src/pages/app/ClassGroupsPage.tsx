@@ -43,6 +43,17 @@ function groupTitle(group: ClassGroup): string {
   return `${formatDay(group.day)} · Period ${group.period} · ${group.sectionCode}`
 }
 
+function safeFormatTime(value?: string): string {
+  if (!value) return ''
+  try {
+    const d = new Date(value)
+    if (Number.isNaN(d.getTime())) return ''
+    return format(d, 'h:mm a')
+  } catch {
+    return ''
+  }
+}
+
 type ActiveGroup = ClassGroup | null
 
 // ─── Main Class Groups Page ───────────────────────────────────────────────────
@@ -67,12 +78,12 @@ export function ClassGroupsPage() {
   const listRef = useRef<HTMLDivElement>(null)
   const backBtnRef = useRef<HTMLButtonElement>(null)
 
-  // Fetch Class Groups (timetable-based)
-  const { data: groups, isLoading: groupsLoading } = useQuery<ClassGroup[]>({
+  // Fetch Class Groups (timetable-based; Socket.IO pushes live updates)
+  const { data: groups, isLoading: groupsLoading, isError: groupsError, refetch: refetchGroups } = useQuery<ClassGroup[]>({
     queryKey: ['class-groups'],
     queryFn: () => classGroupsApi.getMyGroups() as any,
-    refetchInterval: 6_000,
-    staleTime: 2_000,
+    refetchInterval: 20_000,
+    staleTime: 5_000,
   })
 
   const groupList = Array.isArray(groups) ? groups : []
@@ -239,6 +250,13 @@ export function ClassGroupsPage() {
             <div className="p-3 space-y-2">
               {[1, 2].map((i) => <Skeleton key={i} className="h-14 w-full rounded-lg" />)}
             </div>
+          ) : groupsError ? (
+            <div className="px-4 py-6 text-center space-y-2">
+              <p className="text-xs text-red-400">Failed to load class groups.</p>
+              <button type="button" onClick={() => refetchGroups()} className="btn-secondary btn-xs">
+                Retry
+              </button>
+            </div>
           ) : sortedGroups.length === 0 ? (
             <div className="px-4 py-6 text-center">
               <Hash size={24} className="text-slate-700 mx-auto mb-2" aria-hidden="true" />
@@ -392,10 +410,10 @@ function GroupChatPanel({
     }
   }, [socket, group?._id])
 
-  const { data: messages, isLoading } = useQuery<ClassGroupMessage[]>({
+  const { data: messages, isLoading, isError: msgsError, refetch: refetchMsgs } = useQuery<ClassGroupMessage[]>({
     queryKey: ['group-messages', group._id],
     queryFn: () => classGroupsApi.getMessages(group._id) as any,
-    refetchInterval: 4_000,
+    refetchInterval: 10_000,
   })
 
   const sendMut = useMutation({
@@ -499,6 +517,13 @@ function GroupChatPanel({
           <div className="space-y-3">
             {[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-3/4" />)}
           </div>
+        ) : msgsError ? (
+          <div className="flex flex-col items-center justify-center h-full text-center py-12 gap-2">
+            <p className="text-red-400 text-sm">Failed to load messages.</p>
+            <button type="button" onClick={() => refetchMsgs()} className="btn-secondary btn-sm">
+              Retry
+            </button>
+          </div>
         ) : msgList.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center py-12">
             <MessageSquare size={32} className="text-slate-700 mb-2" />
@@ -552,7 +577,7 @@ function GroupChatPanel({
                     {msg.content}
                   </div>
                   <span className="text-[10px] text-slate-600 mt-0.5 px-0.5">
-                    {format(new Date(msg.createdAt), 'h:mm a')}
+                    {safeFormatTime(msg.createdAt)}
                   </span>
                 </div>
               </div>
@@ -564,6 +589,11 @@ function GroupChatPanel({
 
       {/* Input */}
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-border-subtle flex-shrink-0 bg-surface-100/30">
+        {sendMut.isError && (
+          <p className="text-xs text-red-400 mb-2" role="alert">
+            Failed to send message. Please try again.
+          </p>
+        )}
         <div className="flex items-end gap-2">
           <textarea
             value={content}
@@ -609,13 +639,15 @@ function UserProfileModal({
   const isMe = String(user?._id || user?.id) === String(currentUserId)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="card w-full max-w-sm overflow-hidden p-6 relative">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-4">
+      <div className="card w-full max-w-sm max-h-[90dvh] overflow-y-auto p-5 sm:p-6 relative">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors"
+          aria-label="Close"
+          className="absolute top-2.5 right-2.5 inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-400 hover:text-white hover:bg-surface-200 transition-colors"
         >
-          <X size={18} />
+          <X size={18} aria-hidden="true" />
         </button>
 
         <div className="flex flex-col items-center text-center">
@@ -688,29 +720,36 @@ function GroupMembersModal({
   onStartChat(userId: string): void
   onViewProfile(member: any): void
 }) {
-  const { data: members, isLoading } = useQuery<GroupMember[]>({
+  const { data: members, isLoading, isError, error, refetch } = useQuery<GroupMember[]>({
     queryKey: ['group-members', group._id],
     queryFn: () => classGroupsApi.getMembers(group._id) as any,
+    staleTime: 10_000,
+    retry: 1,
   })
 
   const memberList = Array.isArray(members) ? members : []
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="card w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-4">
+      <div className="card w-full max-w-md max-h-[85dvh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="p-4 border-b border-border-subtle flex items-center justify-between">
-          <div>
+        <div className="p-4 border-b border-border-subtle flex items-center justify-between gap-2 flex-shrink-0">
+          <div className="min-w-0">
             <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Users size={16} className="text-cv-400" />
+              <Users size={16} className="text-cv-400 flex-shrink-0" aria-hidden="true" />
               <span>Group Members</span>
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {groupTitle(group)} · {memberList.length} student{memberList.length !== 1 ? 's' : ''}
+            <p className="text-xs text-slate-500 mt-0.5 truncate">
+              {groupTitle(group)} · {isError ? 'Error loading' : `${memberList.length} student${memberList.length !== 1 ? 's' : ''}`}
             </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
-            <X size={18} />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex items-center justify-center w-10 h-10 -mr-2 rounded-lg text-slate-400 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0"
+          >
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
@@ -719,6 +758,15 @@ function GroupMembersModal({
           {isLoading ? (
             <div className="p-4 space-y-3">
               {[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full rounded-lg" />)}
+            </div>
+          ) : isError ? (
+            <div className="p-8 text-center space-y-2">
+              <p className="text-xs text-red-400">
+                {(error as any)?.response?.data?.error?.message || 'Failed to load group members.'}
+              </p>
+              <button type="button" onClick={() => refetch()} className="btn-secondary btn-xs">
+                Retry
+              </button>
             </div>
           ) : memberList.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500">

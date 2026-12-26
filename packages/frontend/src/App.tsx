@@ -60,9 +60,11 @@ export default function App() {
       .catch(() => setUser(null))
   }, [setUser])
 
-  // Poll unread notification and message counts every 20s when authenticated
+  // Poll unread notification and message counts every 60s when visible & authenticated
+  // (Socket.IO pushes live updates; polling is a lightweight fallback)
   useEffect(() => {
     const poll = () => {
+      if (typeof document !== 'undefined' && document.hidden) return
       const { isAuthenticated, user } = useAuthStore.getState()
       if (!isAuthenticated || user?.role !== 'STUDENT') return
 
@@ -116,7 +118,7 @@ export default function App() {
         .catch(() => {})
     }
     poll()
-    const id = setInterval(poll, 20_000)
+    const id = setInterval(poll, 60_000)
     return () => clearInterval(id)
   }, [setUnreadCount, setGroupUnreadCount, setDirectUnreadCount, setAcademicHelpUnreadCount])
 

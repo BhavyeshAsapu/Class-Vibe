@@ -107,7 +107,7 @@ export const academicHelpRateLimit = rateLimit({
 
 export const generalRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // General limit
+  max: 1500, // Shared across 8 routers; prevents lockout during active chat polling
   keyGenerator: (req) => `api:${req.user?.id || req.ip}`,
   handler: rateLimitHandler,
   standardHeaders: true,

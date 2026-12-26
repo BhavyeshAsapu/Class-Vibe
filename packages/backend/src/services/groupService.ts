@@ -61,10 +61,9 @@ export async function syncStudentGroups(userId: string): Promise<void> {
       }
     }
 
-    // Now recompute memberCounts for all groups this user was or will be in.
-    // Find all groups in this user's org and year (if they have a year)
+    // Now recompute memberCounts for all groups in this user's org
+    // (including old-year groups so year changes clean up stale/empty groups).
     const groupQuery: Record<string, unknown> = { organizationId: orgId };
-    if (studentYear) groupQuery.year = studentYear;
 
     const affectedGroups = await ClassGroup.find(groupQuery).lean();
 
