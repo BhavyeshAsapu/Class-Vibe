@@ -6,7 +6,7 @@ import { User } from '../models/User';
 import { Organization } from '../models/Organization';
 import { sendSuccess, sendError } from '../utils/response';
 import { escapeRegex } from '../utils/sanitize';
-import { getEffectiveSpaceAccess } from '../services/spaceAccessService';
+import { isGlobalSpaceEnabled } from '../services/spaceAccessService';
 import { logger } from '../config/logger';
 import { AccountStatus, UserRole } from '../types/index';
 
@@ -23,12 +23,13 @@ router.get('/my-access', async (req: Request, res: Response): Promise<void> => {
     const userId = req.user?.id;
     if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
 
-    const user = await User.findById(userId).select('isSpaceBlocked spaceStatus department').lean();
-    const { hasAccess, globalEnabled, isSpaceBlocked } = await getEffectiveSpaceAccess(user);
+    const [globalEnabled, user] = await Promise.all([
+      isGlobalSpaceEnabled(),
+      User.findById(userId).select('spaceStatus department').lean(),
+    ]);
     sendSuccess(res, {
-      hasAccess,
+      hasAccess: globalEnabled,
       globalEnabled,
-      isSpaceBlocked,
       spaceStatus: user?.spaceStatus || '',
       department: user?.department || '',
     });
@@ -47,17 +48,9 @@ router.patch('/my-status', async (req: Request, res: Response): Promise<void> =>
     const userId = req.user?.id;
     if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
 
-    const me = await User.findById(userId).select('isSpaceBlocked').lean();
-    const { hasAccess, globalEnabled, isSpaceBlocked } = await getEffectiveSpaceAccess(me);
-    if (!hasAccess) {
-      sendError(
-        res,
-        403,
-        globalEnabled ? 'SPACE_USER_BLOCKED' : 'SPACE_DISABLED',
-        globalEnabled
-          ? 'Your access to Space has been blocked by an administrator'
-          : 'Space is currently disabled by the administrator'
-      );
+    const globalEnabled = await isGlobalSpaceEnabled();
+    if (!globalEnabled) {
+      sendError(res, 403, 'SPACE_DISABLED', 'Space is currently disabled by the administrator');
       return;
     }
 
@@ -88,36 +81,27 @@ router.get('/search', async (req: Request, res: Response): Promise<void> => {
     const userId = req.user?.id;
     if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
 
-    // Verify effective space access (global enabled + user not blocked)
-    const me = await User.findById(userId).select('isSpaceBlocked').lean();
-    const { hasAccess, globalEnabled } = await getEffectiveSpaceAccess(me);
-    if (!hasAccess) {
-      sendError(
-        res,
-        403,
-        globalEnabled ? 'SPACE_USER_BLOCKED' : 'SPACE_DISABLED',
-        globalEnabled
-          ? 'Your access to Space has been blocked by an administrator'
-          : 'Space is currently disabled by the administrator'
-      );
+    // Verify global Space setting (enabled by default)
+    const globalEnabled = await isGlobalSpaceEnabled();
+    if (!globalEnabled) {
+      sendError(res, 403, 'SPACE_DISABLED', 'Space is currently disabled by the administrator');
       return;
     }
 
     const { q, year: rawYear, department: rawDept, page: rawPage, limit: rawLimit } = req.query;
-    const page  = Math.max(1, Number(rawPage) || 1);
+    const page = Math.max(1, Number(rawPage) || 1);
     const limit = Math.min(50, Math.max(1, Number(rawLimit) || 20));
-    const skip  = (page - 1) * limit;
+    const skip = (page - 1) * limit;
 
     const rawSearch = String(q || '').trim();
     const searchStr = escapeRegex(rawSearch);
-    const yearNum   = rawYear ? Number(rawYear) : null;
-    const deptStr   = rawDept ? escapeRegex(String(rawDept).trim()) : null;
+    const yearNum = rawYear ? Number(rawYear) : null;
+    const deptStr = rawDept ? escapeRegex(String(rawDept).trim()) : null;
 
     const filter: Record<string, unknown> = {
-      _id:            { $ne: new Types.ObjectId(userId) },
-      role:           UserRole.STUDENT,
-      accountStatus:  AccountStatus.ACTIVE,
-      isSpaceBlocked: { $ne: true },
+      _id: { $ne: new Types.ObjectId(userId) },
+      role: UserRole.STUDENT,
+      accountStatus: AccountStatus.ACTIVE,
     };
 
     if (deptStr) {
@@ -127,7 +111,7 @@ router.get('/search', async (req: Request, res: Response): Promise<void> => {
     // ── Year filter ───────────────────────────────────────────────────────────
     if (yearNum && [1, 2, 3, 4].includes(yearNum)) {
       filter.$or = [
-        { year:        yearNum },
+        { year: yearNum },
         { currentYear: yearNum },
       ];
     }
@@ -142,9 +126,9 @@ router.get('/search', async (req: Request, res: Response): Promise<void> => {
       const orgIds = matchingOrgs.map((o) => o._id);
 
       const textConditions: Record<string, unknown>[] = [
-        { fullName:    { $regex: searchStr, $options: 'i' } },
-        { email:       { $regex: searchStr, $options: 'i' } },
-        { department:  { $regex: searchStr, $options: 'i' } },
+        { fullName: { $regex: searchStr, $options: 'i' } },
+        { email: { $regex: searchStr, $options: 'i' } },
+        { department: { $regex: searchStr, $options: 'i' } },
         { spaceStatus: { $regex: searchStr, $options: 'i' } },
       ];
       if (orgIds.length > 0) {

@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { authService } from '../services/authService';
 import { refreshAccessToken as refreshToken, getAccessTokenCookieOptions, getRefreshTokenCookieOptions, clearAuthCookieOptions, clearRefreshTokenCookieOptions } from '../auth/tokenService';
 import { sendSuccess, sendError } from '../utils/response';
-import { getEffectiveSpaceAccess } from '../services/spaceAccessService';
+import { isGlobalSpaceEnabled } from '../services/spaceAccessService';
 import { logger } from '../config/logger';
 
 const ACCESS_TOKEN_COOKIE = 'cv_access_token';
@@ -214,26 +214,26 @@ export class AuthController {
       return;
     }
 
-    const spaceAccess = await getEffectiveSpaceAccess(user);
+    const spaceEnabled = await isGlobalSpaceEnabled();
 
     sendSuccess(res, {
-      id:                  user._id.toString(),
-      _id:                 user._id.toString(),
-      email:               user.email,
-      fullName:            user.fullName,
-      role:                user.role,
-      accountStatus:       user.accountStatus,
-      organization:        user.organizationId,
-      organizationId:      user.organizationId ? (user.organizationId as any)._id?.toString() ?? user.organizationId.toString() : null,
-      year:                user.year ?? user.currentYear ?? null,
-      currentYear:         user.currentYear ?? user.year ?? null,
-      profileImageUrl:     user.profileImageUrl,
-      bio:                 user.bio,
-      department:          user.department || '',
-      spaceStatus:         user.spaceStatus || '',
-      helpKarma:           user.helpKarma || 0,
-      helpfulCount:        user.helpfulCount || 0,
-      mustChangePassword:  user.mustChangePassword,
+      id: user._id.toString(),
+      _id: user._id.toString(),
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      accountStatus: user.accountStatus,
+      organization: user.organizationId,
+      organizationId: user.organizationId ? (user.organizationId as any)._id?.toString() ?? user.organizationId.toString() : null,
+      year: user.year ?? user.currentYear ?? null,
+      currentYear: user.currentYear ?? user.year ?? null,
+      profileImageUrl: user.profileImageUrl,
+      bio: user.bio,
+      department: user.department || '',
+      spaceStatus: user.spaceStatus || '',
+      helpKarma: user.helpKarma || 0,
+      helpfulCount: user.helpfulCount || 0,
+      mustChangePassword: user.mustChangePassword,
       privacySettings: {
         whoCanSendFriendRequests: 'EVERYONE',
         whoCanSendMessages: 'EVERYONE',
@@ -252,10 +252,9 @@ export class AuthController {
         mentions: true,
         ...(user.notificationSettings ? (typeof (user.notificationSettings as any).toObject === 'function' ? (user.notificationSettings as any).toObject() : user.notificationSettings) : {}),
       },
-      isOnline:            user.isOnline,
-      lastSeen:            user.lastSeen,
-      hasSpaceAccess:      spaceAccess.hasAccess,
-      isSpaceBlocked:      spaceAccess.isSpaceBlocked,
+      isOnline: user.isOnline,
+      lastSeen: user.lastSeen,
+      hasSpaceAccess: spaceEnabled,
     });
   }
 
@@ -282,7 +281,7 @@ export class AuthController {
     }
 
     const { sessionId } = req.params as Record<string, string>;
-    
+
     // Verify this session belongs to the current user
     const { Session } = await import('../models/Session');
     const session = await Session.findOne({

@@ -18,15 +18,15 @@ const studentNav: Array<{
   badgeKey?: 'notifications' | 'classGroups' | 'personalChats' | 'academicHelp'
   spaceGated?: boolean
 }> = [
-  { to: '/dashboard',       icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/class-groups',    icon: Users,           label: 'Class Groups',   badge: true, badgeKey: 'classGroups' },
-  { to: '/personal-chats',  icon: MessageCircle,   label: 'Personal Chats', badge: true, badgeKey: 'personalChats' },
-  { to: '/academic-help',   icon: GraduationCap,   label: 'Academic Help',  badge: true, badgeKey: 'academicHelp' },
-  { to: '/space',           icon: Compass,         label: 'Space',          spaceGated: true },
-  { to: '/notifications',   icon: Bell,            label: 'Notifications',  badge: true, badgeKey: 'notifications' },
-  { to: '/profile',         icon: User,            label: 'Profile' },
-  { to: '/settings',        icon: Settings,        label: 'Settings' },
-]
+    { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+    { to: '/class-groups', icon: Users, label: 'Class Groups', badge: true, badgeKey: 'classGroups' },
+    { to: '/personal-chats', icon: MessageCircle, label: 'Personal Chats', badge: true, badgeKey: 'personalChats' },
+    { to: '/academic-help', icon: GraduationCap, label: 'Academic Help', badge: true, badgeKey: 'academicHelp' },
+    { to: '/space', icon: Compass, label: 'Space', spaceGated: true },
+    { to: '/notifications', icon: Bell, label: 'Notifications', badge: true, badgeKey: 'notifications' },
+    { to: '/profile', icon: User, label: 'Profile' },
+    { to: '/settings', icon: Settings, label: 'Settings' },
+  ]
 
 // ─── Admin navigation ─────────────────────────────────────────────────────────
 const adminNav: Array<{
@@ -36,20 +36,20 @@ const adminNav: Array<{
   badge?: boolean
   badgeKey?: 'notifications' | 'classGroups' | 'personalChats' | 'academicHelp'
 }> = [
-  { to: '/admin',               icon: LayoutDashboard, label: 'Overview' },
-  { to: '/admin/users',         icon: Users,           label: 'Users' },
-  { to: '/admin/organizations', icon: BookOpen,        label: 'Organizations' },
-  { to: '/admin/sections',      icon: GraduationCap,   label: 'Sections' },
-  { to: '/admin/notifications', icon: Send,            label: 'Send Notifications' },
-  { to: '/admin/space',         icon: Compass,         label: 'Space Access' },
-]
+    { to: '/admin', icon: LayoutDashboard, label: 'Overview' },
+    { to: '/admin/users', icon: Users, label: 'Users' },
+    { to: '/admin/organizations', icon: BookOpen, label: 'Organizations' },
+    { to: '/admin/sections', icon: GraduationCap, label: 'Sections' },
+    { to: '/admin/notifications', icon: Send, label: 'Send Notifications' },
+    { to: '/admin/space', icon: Compass, label: 'Space Access' },
+  ]
 
 interface NavItemProps {
-  to:          string
-  icon:        React.ElementType
-  label:       string
-  badge?:      boolean
-  collapsed:   boolean
+  to: string
+  icon: React.ElementType
+  label: string
+  badge?: boolean
+  collapsed: boolean
   unreadCount?: number
 }
 
@@ -59,14 +59,16 @@ function NavItem({ to, icon: Icon, label, badge, collapsed, unreadCount }: NavIt
   return (
     <NavLink
       to={to}
-      end={to === '/admin'}
+      end={to !== '/profile'}
       className={({ isActive }) =>
         clsx(
-          'flex items-center rounded-lg px-2.5 py-2.5 text-sm font-medium transition-all duration-150 group relative',
+          'flex items-center rounded-lg px-2.5 py-2.5 text-sm font-medium border select-none group relative',
+          'transition-colors duration-100 ease-out',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset',
           collapsed ? 'justify-center' : 'gap-3',
           isActive
-            ? 'bg-surface-300 text-slate-100 border border-border-default'
-            : 'text-slate-400 hover:text-slate-100 hover:bg-surface-200'
+            ? 'bg-surface-300 text-slate-100 border-border-default'
+            : 'border-transparent text-slate-400 hover:text-slate-100 hover:bg-surface-200'
         )
       }
       aria-label={label}
@@ -101,10 +103,10 @@ function NavItem({ to, icon: Icon, label, badge, collapsed, unreadCount }: NavIt
 }
 
 export function Sidebar() {
-  const { user, logout }                    = useAuthStore()
-  const { sidebarCollapsed, toggleSidebar }  = useUIStore()
+  const { user, logout } = useAuthStore()
+  const { sidebarCollapsed, toggleSidebar } = useUIStore()
   const { unreadCount, groupUnreadCount, directUnreadCount, academicHelpUnreadCount } = useNotificationStore()
-  const navigate                            = useNavigate()
+  const navigate = useNavigate()
 
   const isAdmin = user?.role === UserRole.ADMIN
   const hasSpaceAccess = Boolean((user as any)?.hasSpaceAccess)
@@ -134,7 +136,7 @@ export function Sidebar() {
   return (
     <aside
       className={clsx(
-        'flex flex-col bg-surface-100 border-r border-border-subtle transition-all duration-200',
+        'flex flex-col bg-surface-100 border-r border-border-subtle transition-[width] duration-200',
         sidebarCollapsed ? 'w-[64px]' : 'w-[260px]'
       )}
     >
@@ -144,8 +146,8 @@ export function Sidebar() {
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-cv-600 flex-shrink-0 flex items-center justify-center">
               <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 text-white">
-                <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-                <path d="M2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
             <span className="text-sm font-semibold text-white truncate">ClassVibe</span>
@@ -197,41 +199,73 @@ export function Sidebar() {
       {/* ── User footer ── */}
       <div className="px-2 pb-3 pt-2 border-t border-border-subtle space-y-1">
         {user && (
-          <NavLink
-            to="/profile"
-            className={clsx(
-              'flex items-center rounded-lg p-1.5 transition-all hover:bg-surface-200/60 group',
-              sidebarCollapsed ? 'justify-center' : 'gap-2.5'
-            )}
-            title={user.fullName}
-          >
-            <div className="relative flex-shrink-0">
-              <div className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center text-xs font-semibold text-white overflow-hidden border border-border-default">
-                {user.profileImageUrl ? (
-                  <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
-                ) : (
-                  user.fullName?.charAt(0).toUpperCase() || 'U'
-                )}
+          isAdmin ? (
+            <div
+              className={clsx(
+                'flex items-center rounded-lg p-1.5 border border-transparent',
+                sidebarCollapsed ? 'justify-center' : 'gap-2.5'
+              )}
+              title={user.fullName}
+            >
+              <div className="relative flex-shrink-0">
+                <div className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center text-xs font-semibold text-white overflow-hidden border border-border-default">
+                  {user.profileImageUrl ? (
+                    <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
+                  ) : (
+                    user.fullName?.charAt(0).toUpperCase() || 'U'
+                  )}
+                </div>
               </div>
+              {!sidebarCollapsed && (
+                <div className="flex-1 min-w-0 text-left">
+                  <p className="text-xs font-medium text-slate-200 truncate">
+                    {user.fullName}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate">
+                    Administrator
+                  </p>
+                </div>
+              )}
             </div>
-            {!sidebarCollapsed && (
-              <div className="flex-1 min-w-0 text-left">
-                <p className="text-xs font-medium text-slate-200 group-hover:text-cv-300 truncate">
-                  {user.fullName}
-                </p>
-                <p className="text-[10px] text-slate-500 truncate">
-                  {isAdmin ? 'Administrator' : user.year ? `Year ${user.year}` : user.email}
-                </p>
+          ) : (
+            <NavLink
+              to="/profile"
+              className={clsx(
+                'flex items-center rounded-lg p-1.5 border border-transparent transition-colors duration-100 hover:bg-surface-200/60 group',
+                'focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset',
+                sidebarCollapsed ? 'justify-center' : 'gap-2.5'
+              )}
+              title={user.fullName}
+            >
+              <div className="relative flex-shrink-0">
+                <div className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center text-xs font-semibold text-white overflow-hidden border border-border-default">
+                  {user.profileImageUrl ? (
+                    <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
+                  ) : (
+                    user.fullName?.charAt(0).toUpperCase() || 'U'
+                  )}
+                </div>
               </div>
-            )}
-          </NavLink>
+              {!sidebarCollapsed && (
+                <div className="flex-1 min-w-0 text-left">
+                  <p className="text-xs font-medium text-slate-200 group-hover:text-cv-300 truncate">
+                    {user.fullName}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate">
+                    {user.year ? `Year ${user.year}` : user.email}
+                  </p>
+                </div>
+              )}
+            </NavLink>
+          )
         )}
 
         <button
           onClick={handleLogout}
           className={clsx(
-            'flex items-center w-full rounded-lg px-2.5 py-2.5 text-sm font-medium text-slate-400',
-            'hover:text-red-400 hover:bg-red-500/10 transition-all duration-150',
+            'flex items-center w-full rounded-lg px-2.5 py-2.5 text-sm font-medium text-slate-400 border border-transparent select-none',
+            'hover:text-red-400 hover:bg-red-500/10 transition-colors duration-100',
+            'focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-inset',
             sidebarCollapsed ? 'justify-center' : 'gap-3'
           )}
           aria-label="Sign out"

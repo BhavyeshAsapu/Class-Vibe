@@ -20,11 +20,7 @@ import { AcademicHelpRequest } from '../models/AcademicHelpRequest';
 import { Notification } from '../models/Notification';
 import { AdminNotificationLog } from '../models/AdminNotificationLog';
 import { syncStudentGroups } from '../services/groupService';
-import {
-  isGlobalSpaceEnabled,
-  setGlobalSpaceEnabled,
-  computeEffectiveSpaceAccess,
-} from '../services/spaceAccessService';
+import { isGlobalSpaceEnabled, setGlobalSpaceEnabled } from '../services/spaceAccessService';
 import { getOnlineUserIds, getIO } from '../websocket/socketServer';
 import { sendSuccess, sendError } from '../utils/response';
 import { escapeRegex } from '../utils/sanitize';
@@ -591,7 +587,7 @@ router.patch('/sections/:id', async (req: Request, res: Response): Promise<void>
         }
       );
       // Re-sync groups for affected users
-      await syncStudentGroups(tt.userId.toString()).catch(() => {});
+      await syncStudentGroups(tt.userId.toString()).catch(() => { });
     }
 
     // Rename in ClassGroups too (or they'll become orphaned)
@@ -632,7 +628,7 @@ router.delete('/sections/:id', async (req: Request, res: Response): Promise<void
         { _id: tt._id },
         { $pull: { slots: { sectionCode: code } } }
       );
-      await syncStudentGroups(tt.userId.toString()).catch(() => {});
+      await syncStudentGroups(tt.userId.toString()).catch(() => { });
     }
 
     await SectionCode.deleteOne({ _id: new Types.ObjectId(id) });
@@ -660,7 +656,7 @@ router.get('/notifications/search-students', async (req: Request, res: Response)
     }
 
     const regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    const [globalEnabled, students] = await Promise.all([
+    const [spaceEnabled, students] = await Promise.all([
       isGlobalSpaceEnabled(),
       User.find({
         role: UserRole.STUDENT,
@@ -668,7 +664,7 @@ router.get('/notifications/search-students', async (req: Request, res: Response)
         $or: [{ fullName: regex }, { email: regex }],
       })
         .populate('organizationId', 'name')
-        .select('_id fullName email profileImageUrl year organizationId isSpaceBlocked')
+        .select('_id fullName email profileImageUrl year organizationId')
         .limit(10)
         .lean(),
     ]);
@@ -682,8 +678,7 @@ router.get('/notifications/search-students', async (req: Request, res: Response)
       year: s.year,
       organizationName: s.organizationId?.name || 'Unassigned',
       organizationId: s.organizationId?._id?.toString() || s.organizationId?.toString(),
-      hasSpaceAccess: computeEffectiveSpaceAccess(globalEnabled, s),
-      isSpaceBlocked: Boolean(s.isSpaceBlocked),
+      hasSpaceAccess: spaceEnabled,
     }));
 
     sendSuccess(res, formatted);
@@ -900,30 +895,26 @@ router.get('/notifications/history', async (req: Request, res: Response): Promis
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
-// SPACE ACCESS MANAGEMENT (Global Enable/Disable + Per-Student Block/Unblock)
+// SPACE ACCESS MANAGEMENT (Global Enable / Disable for Everyone)
 // ══════════════════════════════════════════════════════════════════════════════
 
 /**
  * GET /api/admin/space/settings
- * Returns global Space enabled state (default: true) and blocked student count
+ * Returns whether Space access is globally enabled (defaults to true)
  */
 router.get('/space/settings', async (_req: Request, res: Response): Promise<void> => {
   try {
-    const [spaceEnabled, blockedCount, totalStudents] = await Promise.all([
-      isGlobalSpaceEnabled(),
-      User.countDocuments({ role: UserRole.STUDENT, isSpaceBlocked: true }),
-      User.countDocuments({ role: UserRole.STUDENT }),
-    ]);
-    sendSuccess(res, { spaceEnabled, blockedCount, totalStudents });
+    const spaceEnabled = await isGlobalSpaceEnabled();
+    sendSuccess(res, { spaceEnabled });
   } catch (error) {
     logger.error('GET /admin/space/settings error', { error });
-    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to fetch space settings');
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to fetch Space settings');
   }
 });
 
 /**
  * PATCH /api/admin/space/toggle
- * Globally enable or disable Space for all universities and students
+ * Globally enable or disable Space access for everyone across all universities
  * Body: { enabled: boolean }
  */
 router.patch('/space/toggle', async (req: Request, res: Response): Promise<void> => {
@@ -935,173 +926,16 @@ router.patch('/space/toggle', async (req: Request, res: Response): Promise<void>
     }
 
     const spaceEnabled = await setGlobalSpaceEnabled(enabled, req.user?.id);
-    const [blockedCount, totalStudents] = await Promise.all([
-      User.countDocuments({ role: UserRole.STUDENT, isSpaceBlocked: true }),
-      User.countDocuments({ role: UserRole.STUDENT }),
-    ]);
 
     const io = getIO();
     if (io) {
-      io.emit('space:access-updated');
+      io.emit('space:access-updated', { hasAccess: spaceEnabled, globalEnabled: spaceEnabled });
     }
 
-    sendSuccess(res, { spaceEnabled, blockedCount, totalStudents });
+    sendSuccess(res, { spaceEnabled });
   } catch (error) {
     logger.error('PATCH /admin/space/toggle error', { error });
-    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update Space setting');
-  }
-});
-
-/**
- * GET /api/admin/space/search-students?q=
- * Search students across all universities by name or email to block/unblock from Space
- */
-router.get('/space/search-students', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const rawQ = String(req.query['q'] || '').trim();
-    if (rawQ.length < 2) {
-      sendSuccess(res, []);
-      return;
-    }
-
-    const regex = new RegExp(escapeRegex(rawQ), 'i');
-    const [globalEnabled, students] = await Promise.all([
-      isGlobalSpaceEnabled(),
-      User.find({
-        role: UserRole.STUDENT,
-        $or: [{ fullName: regex }, { email: regex }],
-      })
-        .populate('organizationId', 'name')
-        .select('_id fullName email profileImageUrl year currentYear organizationId isSpaceBlocked spaceBlockedAt')
-        .sort({ fullName: 1 })
-        .limit(20)
-        .lean(),
-    ]);
-
-    const formatted = students.map((s: any) => ({
-      _id: s._id.toString(),
-      id: s._id.toString(),
-      fullName: s.fullName,
-      email: s.email,
-      profileImageUrl: s.profileImageUrl,
-      year: s.year ?? s.currentYear ?? null,
-      organizationName: s.organizationId?.name || 'Unassigned',
-      organizationId: s.organizationId?._id?.toString() || s.organizationId?.toString(),
-      isSpaceBlocked: Boolean(s.isSpaceBlocked),
-      spaceBlockedAt: s.spaceBlockedAt || null,
-      hasSpaceAccess: computeEffectiveSpaceAccess(globalEnabled, s),
-    }));
-
-    sendSuccess(res, formatted);
-  } catch (error) {
-    logger.error('GET /admin/space/search-students error', { error });
-    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to search students');
-  }
-});
-
-/**
- * GET /api/admin/space/blocked
- * List all students currently blocked from Space access
- */
-router.get('/space/blocked', async (_req: Request, res: Response): Promise<void> => {
-  try {
-    const blocked = await User.find({
-      role: UserRole.STUDENT,
-      isSpaceBlocked: true,
-    })
-      .populate('organizationId', 'name')
-      .select('_id fullName email profileImageUrl year currentYear organizationId isSpaceBlocked spaceBlockedAt')
-      .sort({ spaceBlockedAt: -1, fullName: 1 })
-      .lean();
-
-    const formatted = blocked.map((s: any) => ({
-      _id: s._id.toString(),
-      id: s._id.toString(),
-      fullName: s.fullName,
-      email: s.email,
-      profileImageUrl: s.profileImageUrl,
-      year: s.year ?? s.currentYear ?? null,
-      organizationName: s.organizationId?.name || 'Unassigned',
-      organizationId: s.organizationId?._id?.toString() || s.organizationId?.toString(),
-      isSpaceBlocked: true,
-      spaceBlockedAt: s.spaceBlockedAt || null,
-      hasSpaceAccess: false,
-    }));
-
-    sendSuccess(res, formatted);
-  } catch (error) {
-    logger.error('GET /admin/space/blocked error', { error });
-    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to fetch blocked Space users');
-  }
-});
-
-/**
- * POST /api/admin/space/block-user
- * Block a specific student from Space access
- * Body: { userId: string }
- */
-router.post('/space/block-user', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { userId } = req.body;
-    if (!userId || !Types.ObjectId.isValid(String(userId))) {
-      sendError(res, 400, 'INVALID_USER', 'Valid userId is required');
-      return;
-    }
-
-    const user = await User.findOneAndUpdate(
-      { _id: new Types.ObjectId(String(userId)), role: UserRole.STUDENT },
-      { $set: { isSpaceBlocked: true, spaceBlockedAt: new Date(), hasSpaceAccess: false } },
-      { new: true }
-    );
-    if (!user) {
-      sendError(res, 404, 'NOT_FOUND', 'Student not found');
-      return;
-    }
-
-    const io = getIO();
-    if (io) {
-      io.to(`user:${user._id.toString()}`).emit('space:access-updated');
-    }
-
-    sendSuccess(res, { updated: true, userId: user._id.toString(), isSpaceBlocked: true });
-  } catch (error) {
-    logger.error('POST /admin/space/block-user error', { error });
-    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to block user from Space');
-  }
-});
-
-/**
- * POST /api/admin/space/unblock-user
- * Unblock a specific student so they can access Space again (when globally enabled)
- * Body: { userId: string }
- */
-router.post('/space/unblock-user', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { userId } = req.body;
-    if (!userId || !Types.ObjectId.isValid(String(userId))) {
-      sendError(res, 400, 'INVALID_USER', 'Valid userId is required');
-      return;
-    }
-
-    const user = await User.findOneAndUpdate(
-      { _id: new Types.ObjectId(String(userId)), role: UserRole.STUDENT },
-      { $set: { isSpaceBlocked: false, hasSpaceAccess: true }, $unset: { spaceBlockedAt: '' } },
-      { new: true }
-    );
-    if (!user) {
-      sendError(res, 404, 'NOT_FOUND', 'Student not found');
-      return;
-    }
-
-    const io = getIO();
-    if (io) {
-      io.to(`user:${user._id.toString()}`).emit('space:access-updated');
-    }
-
-    sendSuccess(res, { updated: true, userId: user._id.toString(), isSpaceBlocked: false });
-  } catch (error) {
-    logger.error('POST /admin/space/unblock-user error', { error });
-    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to unblock user for Space');
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update Space access setting');
   }
 });
 

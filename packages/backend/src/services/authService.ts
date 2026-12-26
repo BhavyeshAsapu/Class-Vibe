@@ -5,7 +5,7 @@ import { Organization } from '../models/Organization';
 import { AuditLog } from '../models/AuditLog';
 import { Session } from '../models/Session';
 import { logger } from '../config/logger';
-import { getEffectiveSpaceAccess } from './spaceAccessService';
+import { isGlobalSpaceEnabled } from './spaceAccessService';
 import { AccountStatus, AuditAction, UserRole } from '../types/index';
 import { validatePasswordStrength } from '../moderation/contentFilter';
 import {
@@ -121,32 +121,32 @@ export class AuthService {
 
     // Create or update user — always STUDENT role
     if (existing) {
-      existing.fullName    = fullName;
-      existing.password    = password; // hashed by pre-save hook
-      existing.emailVerified  = true;
-      existing.accountStatus  = AccountStatus.ACTIVE;
+      existing.fullName = fullName;
+      existing.password = password; // hashed by pre-save hook
+      existing.emailVerified = true;
+      existing.accountStatus = AccountStatus.ACTIVE;
       existing.organizationId = resolvedOrgId as any;
-      existing.year           = year;
-      existing.currentYear    = year;
-      existing.role           = UserRole.STUDENT;
+      existing.year = year;
+      existing.currentYear = year;
+      existing.role = UserRole.STUDENT;
       await existing.save();
       return { success: true, message: 'Account created successfully', userId: existing._id.toString() };
     }
 
     const user = await User.create({
-      email:          cleanEmail,
+      email: cleanEmail,
       password,
       fullName,
       organizationId: resolvedOrgId,
       year,
-      currentYear:    year,
-      role:           UserRole.STUDENT,
-      accountStatus:  AccountStatus.ACTIVE,
-      emailVerified:  true,
+      currentYear: year,
+      role: UserRole.STUDENT,
+      accountStatus: AccountStatus.ACTIVE,
+      emailVerified: true,
     });
 
     logger.info('New student registered', {
-      userId:         user._id.toString(),
+      userId: user._id.toString(),
       organizationId: resolvedOrgId,
       year,
     });
@@ -189,7 +189,6 @@ export class AuthService {
       notificationSettings?: any;
       isOnline?: boolean;
       hasSpaceAccess?: boolean;
-      isSpaceBlocked?: boolean;
     };
   }> {
     const cleanIdentifier = (emailOrStudentId || '').trim();
@@ -249,7 +248,7 @@ export class AuthService {
         failedLoginAttempts: user.failedLoginAttempts,
         isLocked: user.isAccountLocked(),
       });
-      
+
       await AuditLog.create({
         organizationId: user.organizationId,
         actorId: user._id,
@@ -293,30 +292,30 @@ export class AuthService {
       ipAddress,
     });
 
-    const spaceAccess = await getEffectiveSpaceAccess(user);
+    const spaceEnabled = await isGlobalSpaceEnabled();
 
     return {
       success: true,
       message: 'Login successful',
       ...session,
       user: {
-        id:                  user._id.toString(),
-        _id:                 user._id.toString(),
-        email:               user.email,
-        fullName:            user.fullName,
-        role:                user.role,
-        accountStatus:       user.accountStatus,
-        organizationId:      user.organizationId?.toString() || undefined,
-        year:                user.year ?? user.currentYear ?? undefined,
-        currentYear:         user.currentYear ?? user.year ?? undefined,
-        mustChangePassword:  user.mustChangePassword,
-        profileImageUrl:     user.profileImageUrl,
-        bio:                 user.bio,
-        department:          user.department || '',
-        spaceStatus:         user.spaceStatus || '',
-        helpKarma:           user.helpKarma || 0,
-        helpfulCount:        user.helpfulCount || 0,
-        privacySettings:     user.privacySettings || {
+        id: user._id.toString(),
+        _id: user._id.toString(),
+        email: user.email,
+        fullName: user.fullName,
+        role: user.role,
+        accountStatus: user.accountStatus,
+        organizationId: user.organizationId?.toString() || undefined,
+        year: user.year ?? user.currentYear ?? undefined,
+        currentYear: user.currentYear ?? user.year ?? undefined,
+        mustChangePassword: user.mustChangePassword,
+        profileImageUrl: user.profileImageUrl,
+        bio: user.bio,
+        department: user.department || '',
+        spaceStatus: user.spaceStatus || '',
+        helpKarma: user.helpKarma || 0,
+        helpfulCount: user.helpfulCount || 0,
+        privacySettings: user.privacySettings || {
           whoCanSendFriendRequests: 'EVERYONE',
           whoCanSendMessages: 'EVERYONE',
           allowAcademicHelpRequests: true,
@@ -332,9 +331,8 @@ export class AuthService {
           friendRequests: true,
           mentions: true,
         },
-        isOnline:            user.isOnline,
-        hasSpaceAccess:      spaceAccess.hasAccess,
-        isSpaceBlocked:      spaceAccess.isSpaceBlocked,
+        isOnline: user.isOnline,
+        hasSpaceAccess: spaceEnabled,
       },
     };
   }
@@ -344,8 +342,8 @@ export class AuthService {
    */
   async logout(sessionId: string, userId: string): Promise<void> {
     await invalidateSession(sessionId);
-    await User.findByIdAndUpdate(userId, { isOnline: false, lastSeen: new Date() }).catch(() => {});
-    
+    await User.findByIdAndUpdate(userId, { isOnline: false, lastSeen: new Date() }).catch(() => { });
+
     await AuditLog.create({
       actorId: userId,
       action: AuditAction.USER_LOGOUT,
@@ -359,7 +357,7 @@ export class AuthService {
   async logoutAll(userId: string): Promise<void> {
     const { Types } = await import('mongoose');
     await invalidateAllSessions(new Types.ObjectId(userId));
-    await User.findByIdAndUpdate(userId, { isOnline: false, lastSeen: new Date() }).catch(() => {});
+    await User.findByIdAndUpdate(userId, { isOnline: false, lastSeen: new Date() }).catch(() => { });
   }
 
   /**

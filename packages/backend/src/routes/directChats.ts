@@ -6,7 +6,7 @@ import { DirectChat } from '../models/DirectChat';
 import { DirectChatMessage } from '../models/DirectChatMessage';
 import { User } from '../models/User';
 import { AccountStatus } from '../types/index';
-import { getEffectiveSpaceAccess } from '../services/spaceAccessService';
+import { isGlobalSpaceEnabled } from '../services/spaceAccessService';
 import { sendSuccess, sendError } from '../utils/response';
 import { logger } from '../config/logger';
 import { getIO } from '../websocket/socketServer';
@@ -99,9 +99,8 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Check org boundary — bypassed if Space is enabled and initiating user is not blocked
-    const initiator = await User.findById(userId).select('isSpaceBlocked').lean();
-    const { hasAccess: hasSpaceAccess } = await getEffectiveSpaceAccess(initiator);
+    // Check org boundary — bypassed when Space is globally enabled
+    const hasSpaceAccess = await isGlobalSpaceEnabled();
 
     if (!hasSpaceAccess && orgId && recipient.organizationId && recipient.organizationId.toString() !== orgId.toString()) {
       sendError(res, 403, 'FORBIDDEN', 'Cannot message users outside your organization');
@@ -183,7 +182,7 @@ router.get('/:chatId/messages', async (req: Request, res: Response): Promise<voi
         isRead: false,
       },
       { isRead: true }
-    ).catch(() => {});
+    ).catch(() => { });
 
     sendSuccess(res, messages);
   } catch (error) {

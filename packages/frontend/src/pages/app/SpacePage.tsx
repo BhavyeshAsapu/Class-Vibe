@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -13,18 +13,20 @@ import { spaceApi, directChatsApi, resolveAssetUrl } from '@/api'
 // ─── Skeleton ─────────────────────────────────────────────────────────────────
 function CardSkeleton() {
   return (
-    <div className="card p-4 animate-pulse">
-      <div className="flex items-start gap-3">
-        <div className="w-11 h-11 rounded-full bg-surface-300 flex-shrink-0" />
-        <div className="flex-1 space-y-2">
-          <div className="h-3.5 bg-surface-300 rounded w-32" />
-          <div className="h-3 bg-surface-300 rounded w-48" />
-          <div className="flex gap-2 mt-2">
-            <div className="h-5 bg-surface-300 rounded-full w-20" />
-            <div className="h-5 bg-surface-300 rounded-full w-14" />
+    <div className="card p-3.5 sm:p-4 animate-pulse">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-3">
+        <div className="flex items-start gap-3 flex-1 min-w-0">
+          <div className="w-11 h-11 rounded-full bg-surface-300 flex-shrink-0" />
+          <div className="flex-1 min-w-0 space-y-2">
+            <div className="h-3.5 bg-surface-300 rounded w-32 max-w-full" />
+            <div className="h-3 bg-surface-300 rounded w-48 max-w-full" />
+            <div className="flex gap-2 mt-2">
+              <div className="h-5 bg-surface-300 rounded-full w-20" />
+              <div className="h-5 bg-surface-300 rounded-full w-14" />
+            </div>
           </div>
         </div>
-        <div className="h-8 bg-surface-300 rounded-lg w-20" />
+        <div className="h-10 sm:h-8 bg-surface-300 rounded-lg w-full sm:w-24 flex-shrink-0" />
       </div>
     </div>
   )
@@ -64,57 +66,62 @@ function UserCard({
   const year = user.year ?? user.currentYear
 
   return (
-    <div className="card p-4 flex items-start gap-3 hover:border-border-default transition-all group">
-      <div onClick={() => onViewProfile(user)} className="cursor-pointer">
-        <Avatar name={user.fullName} imageUrl={user.profileImageUrl} isOnline={user.isOnline} />
-      </div>
-      <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onViewProfile(user)}>
-        <div className="flex items-center gap-2 flex-wrap">
-          <p className="text-sm font-semibold text-slate-100 group-hover:text-cv-300 transition-colors truncate">
-            {user.fullName}
-          </p>
-          {user.helpKarma > 0 && (
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-0.5 font-medium">
-              <Star size={9} className="fill-amber-400" /> {user.helpKarma}
-            </span>
-          )}
-        </div>
-        <p className="text-xs text-slate-500 truncate">{user.email}</p>
-
-        {user.spaceStatus && (
-          <p className="text-xs text-amber-300/90 font-medium mt-1 truncate flex items-center gap-1">
-            <Sparkles size={11} className="text-amber-400 flex-shrink-0" />
-            <span>{user.spaceStatus}</span>
-          </p>
-        )}
-
-        <div className="flex flex-wrap gap-1.5 mt-2">
-          {org?.name && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 bg-surface-300 rounded-full px-2 py-0.5">
-              <Building2 size={10} />
-              {org.shortName || org.name}
-            </span>
-          )}
-          {year && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-cv-400 bg-cv-900/40 rounded-full px-2 py-0.5">
-              <GraduationCap size={10} />
-              Year {year}
-            </span>
-          )}
-          {user.department && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 bg-surface-300 rounded-full px-2 py-0.5">
-              <BookOpen size={10} />
-              {user.department}
-            </span>
-          )}
-        </div>
-      </div>
+    <div className="card p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-start gap-3 hover:border-border-default transition-colors group">
       <button
-        onClick={() => onMessage(user._id)}
-        className="flex items-center gap-1.5 text-xs font-medium text-cv-400 hover:text-cv-300 bg-cv-900/40 hover:bg-cv-900/60 border border-cv-700/40 hover:border-cv-600/60 px-3 py-1.5 rounded-lg transition-all flex-shrink-0"
+        type="button"
+        onClick={() => onViewProfile(user)}
+        className="flex items-start gap-3 flex-1 min-w-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 rounded-lg"
       >
-        <MessageCircle size={13} />
-        Message
+        <Avatar name={user.fullName} imageUrl={user.profileImageUrl} isOnline={user.isOnline} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="text-sm font-semibold text-slate-100 group-hover:text-cv-300 transition-colors truncate">
+              {user.fullName}
+            </p>
+            {user.helpKarma > 0 && (
+              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-0.5 font-medium flex-shrink-0">
+                <Star size={9} className="fill-amber-400" aria-hidden="true" /> {user.helpKarma}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-slate-500 truncate">{user.email}</p>
+
+          {user.spaceStatus && (
+            <p className="text-xs text-amber-300/90 font-medium mt-1 flex items-center gap-1 min-w-0">
+              <Sparkles size={11} className="text-amber-400 flex-shrink-0" aria-hidden="true" />
+              <span className="truncate">{user.spaceStatus}</span>
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {org?.name && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 bg-surface-300 rounded-full px-2 py-0.5 max-w-full">
+                <Building2 size={10} className="flex-shrink-0" aria-hidden="true" />
+                <span className="truncate">{org.shortName || org.name}</span>
+              </span>
+            )}
+            {year && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-cv-400 bg-cv-900/40 rounded-full px-2 py-0.5 flex-shrink-0">
+                <GraduationCap size={10} aria-hidden="true" />
+                Year {year}
+              </span>
+            )}
+            {user.department && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 bg-surface-300 rounded-full px-2 py-0.5 max-w-full">
+                <BookOpen size={10} className="flex-shrink-0" aria-hidden="true" />
+                <span className="truncate">{user.department}</span>
+              </span>
+            )}
+          </div>
+        </div>
+      </button>
+      <button
+        type="button"
+        onClick={() => onMessage(user._id)}
+        className="w-full sm:w-auto min-h-[42px] sm:min-h-0 flex items-center justify-center gap-1.5 text-xs font-medium text-cv-400 hover:text-cv-300 bg-cv-900/40 hover:bg-cv-900/60 border border-cv-700/40 hover:border-cv-600/60 px-3 py-2 sm:py-1.5 rounded-lg transition-colors flex-shrink-0"
+      >
+        <MessageCircle size={14} aria-hidden="true" />
+        <span>Message</span>
       </button>
     </div>
   )
@@ -136,23 +143,25 @@ function SpaceProfileModal({
   const year = user.year ?? user.currentYear
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="card w-full max-w-sm overflow-hidden p-6 relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4">
+      <div className="card w-full max-w-sm max-h-[90dvh] overflow-y-auto p-5 sm:p-6 relative">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors"
+          aria-label="Close"
+          className="absolute top-2.5 right-2.5 inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-400 hover:text-white hover:bg-surface-200 transition-colors"
         >
-          <X size={18} />
+          <X size={18} aria-hidden="true" />
         </button>
 
         <div className="flex flex-col items-center text-center">
           <Avatar name={user.fullName} imageUrl={user.profileImageUrl} isOnline={user.isOnline} />
-          <h3 className="text-base font-bold text-white mt-3">{user.fullName}</h3>
-          <p className="text-xs text-cv-400 mt-0.5">{user.email}</p>
+          <h3 className="text-base font-bold text-white mt-3 break-words max-w-full">{user.fullName}</h3>
+          <p className="text-xs text-cv-400 mt-0.5 break-all max-w-full">{user.email}</p>
 
           {user.spaceStatus && (
             <div className="mt-2.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs flex items-center gap-1.5 font-medium max-w-full">
-              <Sparkles size={12} className="text-amber-400 flex-shrink-0" />
+              <Sparkles size={12} className="text-amber-400 flex-shrink-0" aria-hidden="true" />
               <span className="truncate">{user.spaceStatus}</span>
             </div>
           )}
@@ -160,37 +169,38 @@ function SpaceProfileModal({
           <div className="flex flex-wrap gap-1.5 justify-center mt-3">
             {org?.name && (
               <span className="badge badge-default text-xs flex items-center gap-1">
-                <Building2 size={11} /> {org.shortName || org.name}
+                <Building2 size={11} aria-hidden="true" /> {org.shortName || org.name}
               </span>
             )}
             {year && (
               <span className="badge badge-primary text-xs flex items-center gap-1">
-                <GraduationCap size={11} /> Year {year}
+                <GraduationCap size={11} aria-hidden="true" /> Year {year}
               </span>
             )}
             {user.department && (
               <span className="badge badge-default text-xs flex items-center gap-1">
-                <BookOpen size={11} /> {user.department}
+                <BookOpen size={11} aria-hidden="true" /> {user.department}
               </span>
             )}
             {user.helpKarma > 0 && (
               <span className="badge badge-warning text-xs flex items-center gap-1">
-                <Star size={11} className="fill-amber-400" /> {user.helpKarma} Karma
+                <Star size={11} className="fill-amber-400" aria-hidden="true" /> {user.helpKarma} Karma
               </span>
             )}
           </div>
 
           {user.bio && (
-            <p className="text-xs text-slate-300 mt-4 px-3 py-2 bg-surface-200/50 rounded-lg w-full text-left italic">
+            <p className="text-xs text-slate-300 mt-4 px-3 py-2 bg-surface-200/50 rounded-lg w-full text-left italic break-words">
               "{user.bio}"
             </p>
           )}
 
           <button
+            type="button"
             onClick={() => { onClose(); onMessage(user._id); }}
-            className="btn-primary w-full mt-5 py-2.5 flex items-center justify-center gap-2 text-sm shadow-sm"
+            className="btn-primary w-full mt-5 py-2.5 min-h-[44px] flex items-center justify-center gap-2 text-sm shadow-sm"
           >
-            <MessageCircle size={15} />
+            <MessageCircle size={15} aria-hidden="true" />
             <span>Send Direct Message</span>
           </button>
         </div>
@@ -217,6 +227,13 @@ export function SpacePage() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const deptDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+      if (deptDebounceRef.current) clearTimeout(deptDebounceRef.current)
+    }
+  }, [])
+
   const { data: accessData } = useQuery<any>({
     queryKey: ['space-my-access'],
     queryFn: () => spaceApi.getMyAccess(),
@@ -225,8 +242,6 @@ export function SpacePage() {
   })
 
   const hasAccess = accessData ? Boolean(accessData.hasAccess) : Boolean((user as any)?.hasSpaceAccess)
-  const isGlobalDisabled = accessData ? accessData.globalEnabled === false : false
-  const isBlocked = accessData ? Boolean(accessData.isSpaceBlocked) : Boolean((user as any)?.isSpaceBlocked)
 
   const isFiltering = debouncedQ.length >= 2 || selectedYear !== null || debouncedDept.length >= 2
 
@@ -263,9 +278,10 @@ export function SpacePage() {
   // Start chat mutation
   const chatMutation = useMutation<any, Error, string>({
     mutationFn: (recipientId: string) => directChatsApi.getOrCreateChat(recipientId) as Promise<any>,
-    onSuccess: () => {
+    onSuccess: (chat: any) => {
       queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
-      navigate('/personal-chats')
+      const chatId = chat?._id ?? chat?.id
+      navigate(chatId ? `/personal-chats?chat=${encodeURIComponent(String(chatId))}` : '/personal-chats')
     },
   })
 
@@ -277,19 +293,10 @@ export function SpacePage() {
           <div className="w-16 h-16 rounded-2xl bg-surface-200 border border-border-subtle flex items-center justify-center mx-auto mb-4">
             <Lock size={28} className="text-slate-500" />
           </div>
-          <h2 className="text-lg font-semibold text-white mb-2">
-            {isGlobalDisabled
-              ? 'Space is Disabled'
-              : isBlocked
-                ? 'Space Access Blocked'
-                : 'Space is Restricted'}
-          </h2>
+          <h2 className="text-lg font-semibold text-white mb-2">Space is Disabled</h2>
           <p className="text-sm text-slate-500">
-            {isGlobalDisabled
-              ? 'The administrator has temporarily disabled Space for all universities. Please check back later.'
-              : isBlocked
-                ? 'Your access to Space has been blocked by an administrator.'
-                : 'Space lets you discover and connect with students across all universities. Ask your administrator for help.'}
+            The administrator has temporarily disabled Space access for everyone.
+            Please check back later.
           </p>
         </div>
       </div>
@@ -299,13 +306,13 @@ export function SpacePage() {
   // ── Main UI ────────────────────────────────────────────────────────────────
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="max-w-2xl mx-auto px-4 py-6">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-6">
         {/* Header */}
         <div className="flex items-center gap-3 mb-4">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cv-600 to-indigo-600 flex items-center justify-center">
-            <Compass size={18} className="text-white" />
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cv-600 to-indigo-600 flex items-center justify-center flex-shrink-0">
+            <Compass size={18} className="text-white" aria-hidden="true" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-lg font-semibold text-white">Space</h1>
             <p className="text-xs text-slate-500">Discover students across all universities</p>
           </div>
@@ -313,20 +320,22 @@ export function SpacePage() {
 
         {/* Vibe / Space Status Banner */}
         <div className="card p-3.5 mb-4 bg-gradient-to-r from-surface-200/90 via-surface-200/50 to-surface-200/90 border-border-subtle relative overflow-hidden">
-          <div className="flex items-center gap-3">
+          <div className="flex items-start gap-3">
             <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center flex-shrink-0 text-amber-400">
-              <Sparkles size={16} />
+              <Sparkles size={16} aria-hidden="true" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">Your Space Vibe</span>
                 {!editingStatus && (
                   <button
+                    type="button"
                     onClick={() => { setDraftStatus(user?.spaceStatus || ''); setEditingStatus(true); }}
-                    className="text-slate-400 hover:text-white transition-colors"
+                    className="inline-flex items-center justify-center w-8 h-8 -my-1.5 -mr-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-300/60 transition-colors flex-shrink-0"
                     title="Edit vibe status"
+                    aria-label="Edit Space vibe status"
                   >
-                    <Edit2 size={12} />
+                    <Edit2 size={13} aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -336,36 +345,39 @@ export function SpacePage() {
                     e.preventDefault();
                     statusMut.mutate(draftStatus);
                   }}
-                  className="flex items-center gap-2 mt-1.5"
+                  className="flex flex-col sm:flex-row sm:items-center gap-2 mt-2"
                 >
                   <input
                     type="text"
                     value={draftStatus}
                     onChange={(e) => setDraftStatus(e.target.value)}
-                    placeholder="e.g. Looking for Hackathon teammates 🚀 or Prep for GRE 📚"
+                    placeholder="e.g. Looking for Hackathon teammates 🚀"
                     maxLength={100}
                     autoFocus
-                    className="input text-xs py-1.5 px-2.5 flex-1"
+                    className="input text-xs py-2 sm:py-1.5 px-2.5 w-full min-h-[42px] sm:min-h-0 flex-1"
                   />
-                  <button
-                    type="submit"
-                    disabled={statusMut.isPending}
-                    className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1"
-                  >
-                    {statusMut.isPending ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                    <span>Save</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingStatus(false)}
-                    className="btn-ghost text-xs py-1.5 px-2 text-slate-400 hover:text-white"
-                  >
-                    <X size={13} />
-                  </button>
+                  <div className="flex items-center gap-2 sm:flex-shrink-0">
+                    <button
+                      type="submit"
+                      disabled={statusMut.isPending}
+                      className="btn-primary text-xs py-2 sm:py-1.5 px-3 min-h-[40px] sm:min-h-0 flex-1 sm:flex-none flex items-center justify-center gap-1"
+                    >
+                      {statusMut.isPending ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
+                      <span>Save</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingStatus(false)}
+                      aria-label="Cancel editing vibe"
+                      className="btn-ghost text-xs p-2 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 sm:py-1.5 sm:px-2 text-slate-400 hover:text-white flex items-center justify-center"
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
                 </form>
               ) : (
-                <p className="text-xs text-slate-200 truncate mt-0.5">
-                  {user?.spaceStatus || <span className="text-slate-500 italic">No vibe set yet — click edit to share your goal or interest with peers!</span>}
+                <p className="text-xs text-slate-200 line-clamp-2 sm:truncate mt-0.5 break-words">
+                  {user?.spaceStatus || <span className="text-slate-500 italic">No vibe set yet — tap edit to share your goal or interest with peers!</span>}
                 </p>
               )}
             </div>
@@ -374,30 +386,44 @@ export function SpacePage() {
 
         {/* Search bar */}
         <div className="relative mb-3">
-          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
             value={query}
             onChange={(e) => handleSearch(e.target.value)}
             placeholder="Search by name, email, university, or vibe…"
-            className="input w-full pl-9 py-3 text-sm"
-            autoFocus
+            aria-label="Search students"
+            className="input w-full pl-9 pr-10 py-3 min-h-[46px] text-sm"
           />
-          {(isLoading || isFetching) && isFiltering && (
-            <Loader2 size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 animate-spin" />
-          )}
+          {(isLoading || isFetching) && isFiltering ? (
+            <Loader2 size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 animate-spin" aria-hidden="true" />
+          ) : query ? (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('')
+                setDebouncedQ('')
+              }}
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-white"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
 
         {/* Filters: Year pills and Department search */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs text-slate-500 mr-1">Year:</span>
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5 sm:pb-0 sm:flex-wrap" role="group" aria-label="Filter by year">
+            <span className="text-xs text-slate-500 mr-1 flex-shrink-0">Year:</span>
             {([null, 1, 2, 3, 4] as const).map((yr) => (
               <button
                 key={yr ?? 'all'}
+                type="button"
+                aria-pressed={selectedYear === yr}
                 onClick={() => setSelectedYear(yr)}
                 className={clsx(
-                  'text-xs font-medium px-2.5 py-1 rounded-full border transition-all',
+                  'text-xs font-medium px-3 sm:px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-full border transition-colors flex-shrink-0',
                   selectedYear === yr
                     ? 'bg-cv-600 border-cv-500 text-white shadow-sm'
                     : 'bg-surface-200 border-border-subtle text-slate-400 hover:text-slate-200 hover:border-border-default'
@@ -408,8 +434,8 @@ export function SpacePage() {
             ))}
           </div>
 
-          <div className="relative sm:w-48">
-            <BookOpen size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+          <div className="relative w-full sm:w-48 flex-shrink-0">
+            <BookOpen size={13} className="absolute left-3 sm:left-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" aria-hidden="true" />
             <input
               type="text"
               value={selectedDept}
@@ -420,17 +446,20 @@ export function SpacePage() {
                 deptDebounceRef.current = setTimeout(() => setDebouncedDept(val.trim()), 300);
               }}
               placeholder="Filter by dept…"
-              className="input w-full pl-8 pr-6 py-1 text-xs"
+              aria-label="Filter by department"
+              className="input w-full pl-8 pr-9 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-xs"
             />
             {selectedDept && (
               <button
+                type="button"
                 onClick={() => {
                   setSelectedDept('');
                   setDebouncedDept('');
                 }}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+                aria-label="Clear department filter"
+                className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-white"
               >
-                <X size={12} />
+                <X size={12} aria-hidden="true" />
               </button>
             )}
           </div>

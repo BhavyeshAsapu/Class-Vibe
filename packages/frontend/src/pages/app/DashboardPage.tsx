@@ -1,8 +1,8 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store'
 import { timetableApi, classGroupsApi } from '@/api'
-import { GraduationCap, Users, Calendar, Save, Loader2, CheckCircle } from 'lucide-react'
+import { GraduationCap, Users, Calendar, Save, Loader2, CheckCircle, AlertCircle, LayoutGrid, Smartphone } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Skeleton } from '@/components/ui/Skeleton'
 import type { StudentTimetable, ClassGroup, TimetableSlot, SectionCode } from '@/types'
@@ -34,18 +34,33 @@ function greeting() {
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 function StatCard({
-  icon, label, value, href,
-}: { icon: React.ReactNode; label: string; value: number | string; href?: string }) {
+  icon, label, value, href, className = '',
+}: {
+  icon: React.ReactNode
+  label: string
+  value: number | string
+  href?: string
+  className?: string
+}) {
   const inner = (
-    <div className="card p-4 flex flex-col gap-3 hover:border-border-default transition-colors">
-      <div className="flex items-center gap-2">
-        {icon}
-        <span className="text-xs text-slate-500 font-medium">{label}</span>
+    <div className="card p-3.5 sm:p-4 flex flex-col gap-2 sm:gap-3 hover:border-border-default transition-colors h-full">
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="flex-shrink-0">{icon}</span>
+        <span className="text-xs text-slate-500 font-medium truncate">{label}</span>
       </div>
-      <span className="text-2xl font-bold text-white">{value}</span>
+      <span className="text-xl sm:text-2xl font-bold text-white">{value}</span>
     </div>
   )
-  return href ? <Link to={href}>{inner}</Link> : <div>{inner}</div>
+  return href ? (
+    <Link
+      to={href}
+      className={['block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500', className].join(' ')}
+    >
+      {inner}
+    </Link>
+  ) : (
+    <div className={className}>{inner}</div>
+  )
 }
 
 // ─── Dashboard Page ───────────────────────────────────────────────────────────
@@ -71,46 +86,66 @@ export function DashboardPage() {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="max-w-5xl mx-auto px-6 py-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-white">
+        <div className="mb-5 sm:mb-8">
+          <h1 className="text-xl sm:text-2xl font-bold text-white">
             Good {greeting()}, {user?.fullName?.split(' ')[0]}!
           </h1>
-          <p className="text-slate-400 mt-1 text-sm">
+          <p className="text-slate-400 mt-1 text-xs sm:text-sm break-words">
             {org?.name ?? '—'} · Year {user?.year ?? '—'}
           </p>
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-          <StatCard icon={<Users size={18} className="text-cv-400" />}        label="Class Groups"     value={Array.isArray(groups) ? groups.length : 0} href="/class-groups" />
-          <StatCard icon={<Calendar size={18} className="text-green-400" />}  label="Today's Classes"  value={todaySlots.length} />
-          <StatCard icon={<GraduationCap size={18} className="text-purple-400" />} label="My Year"    value={user?.year ? `Year ${user.year}` : '—'}       href="/profile" />
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-5 sm:mb-8">
+          <StatCard
+            icon={<Users size={18} className="text-cv-400" aria-hidden="true" />}
+            label="Class Groups"
+            value={Array.isArray(groups) ? groups.length : 0}
+            href="/class-groups"
+          />
+          <StatCard
+            icon={<Calendar size={18} className="text-green-400" aria-hidden="true" />}
+            label="Today's Classes"
+            value={todaySlots.length}
+          />
+          <StatCard
+            icon={<GraduationCap size={18} className="text-purple-400" aria-hidden="true" />}
+            label="My Year"
+            value={user?.year ? `Year ${user.year}` : '—'}
+            href="/profile"
+            className="col-span-2 sm:col-span-1"
+          />
         </div>
 
         {/* Today's Schedule */}
-        <div className="card mb-6">
-          <div className="flex items-center justify-between p-5 border-b border-border-subtle">
+        <div className="card mb-5 sm:mb-6">
+          <div className="flex items-center justify-between px-4 py-3.5 sm:p-5 border-b border-border-subtle">
             <h2 className="text-sm font-semibold text-white">
               Today's Schedule — {today}
             </h2>
           </div>
           {ttLoading ? (
-            <div className="p-5 space-y-3">
+            <div className="p-4 sm:p-5 space-y-3">
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-10 w-full" />
             </div>
           ) : todaySlots.length === 0 ? (
-            <div className="p-8 text-center">
-              <Calendar size={32} className="text-slate-600 mx-auto mb-2" />
+            <div className="p-6 sm:p-8 text-center">
+              <Calendar size={32} className="text-slate-600 mx-auto mb-2" aria-hidden="true" />
               <p className="text-slate-500 text-sm">No classes today.</p>
             </div>
           ) : (
             <div className="divide-y divide-border-subtle">
               {todaySlots.map((slot) => (
-                <div key={`${slot.day}-${slot.period}`} className="flex items-center gap-4 px-5 py-3">
-                  <div className="w-20 text-xs text-slate-500 font-mono">Period {slot.period}</div>
+                <div
+                  key={`${slot.day}-${slot.period}`}
+                  className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4 px-4 sm:px-5 py-3"
+                >
+                  <div className="w-20 flex-shrink-0 text-xs text-slate-500 font-mono">
+                    Period {slot.period}
+                  </div>
                   <span className="badge badge-default">{slot.sectionCode}</span>
                 </div>
               ))}
@@ -125,15 +160,47 @@ export function DashboardPage() {
   )
 }
 
+const TIMETABLE_VIEW_KEY = 'cv-timetable-view'
+type TimetableView = 'grid' | 'day'
+
+function getInitialTimetableView(): TimetableView {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage.getItem(TIMETABLE_VIEW_KEY) === 'day') {
+      return 'day'
+    }
+  } catch {}
+  return 'grid'
+}
+
 // ─── Timetable Editor ─────────────────────────────────────────────────────────
 function TimetableEditor({ timetable }: { timetable?: StudentTimetable }) {
   const queryClient = useQueryClient()
+  const today = todayDayName()
 
   // slots mirrors the SAVED timetable; local edits stay in `draft`
   const [draft, setDraft] = useState<TimetableSlot[]>([])
   const [sections, setSections] = useState<SectionCode[]>([])
   const [sectionsLoaded, setSectionsLoaded] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState(false)
+  const [selectedDay, setSelectedDay] = useState<DayName>(today)
+  const [timetableView, setTimetableView] = useState<TimetableView>(getInitialTimetableView)
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const toggleTimetableView = () => {
+    setTimetableView((prev) => {
+      const next: TimetableView = prev === 'grid' ? 'day' : 'grid'
+      try {
+        window.localStorage.setItem(TIMETABLE_VIEW_KEY, next)
+      } catch {}
+      return next
+    })
+  }
+
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current) clearTimeout(successTimerRef.current)
+    }
+  }, [])
 
   // Sync draft whenever server data arrives (or changes)
   useEffect(() => {
@@ -163,12 +230,16 @@ function TimetableEditor({ timetable }: { timetable?: StudentTimetable }) {
       queryClient.invalidateQueries({ queryKey: ['my-timetable'] })
       queryClient.invalidateQueries({ queryKey: ['class-groups'] })
       setSaveSuccess(true)
-      setTimeout(() => setSaveSuccess(false), 3000)
+      if (successTimerRef.current) clearTimeout(successTimerRef.current)
+      successTimerRef.current = setTimeout(() => setSaveSuccess(false), 3000)
     },
   })
 
   const getSection = (day: string, period: number) =>
     draft.find((s) => s.day === day && s.period === period)?.sectionCode ?? ''
+
+  const getDayCount = (day: string) =>
+    draft.filter((s) => s.day === day && !!s.sectionCode).length
 
   const setCell = (day: string, period: number, code: string) => {
     setDraft((prev) => {
@@ -183,94 +254,214 @@ function TimetableEditor({ timetable }: { timetable?: StudentTimetable }) {
 
   return (
     <div className="card">
-      <div className="flex items-center justify-between p-5 border-b border-border-subtle">
-        <div>
-          <h2 className="text-sm font-semibold text-white">My Weekly Timetable</h2>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 border-b border-border-subtle">
+        <div className="min-w-0">
+          <h2 id="timetable-editor-heading" className="text-sm font-semibold text-white">
+            My Weekly Timetable
+          </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {filledCount > 0 ? `${filledCount} slot${filledCount !== 1 ? 's' : ''} set` : 'No slots set yet'} · Set a section per period then Save
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 flex-shrink-0">
           {saveSuccess && (
-            <span className="text-xs text-green-400 flex items-center gap-1">
-              <CheckCircle size={12} /> Saved & groups updated!
+            <span className="text-xs text-green-400 flex items-center gap-1 w-full sm:w-auto" role="status">
+              <CheckCircle size={12} aria-hidden="true" /> Saved & groups updated!
+            </span>
+          )}
+          {saveMutation.isError && (
+            <span className="text-xs text-red-400 flex items-center gap-1 w-full sm:w-auto" role="alert">
+              <AlertCircle size={12} aria-hidden="true" /> Failed to save timetable
             </span>
           )}
           <button
+            type="button"
+            onClick={toggleTimetableView}
+            aria-pressed={timetableView === 'day'}
+            title={timetableView === 'grid' ? 'Switch to Day View (phone-friendly)' : 'Switch to Grid View (laptop version)'}
+            className="btn btn-secondary text-xs py-2 sm:py-1.5 px-3 min-h-[40px] sm:min-h-0 flex items-center justify-center gap-1.5 flex-1 sm:flex-none"
+          >
+            {timetableView === 'grid' ? (
+              <>
+                <Smartphone size={14} aria-hidden="true" />
+                <span>Day View</span>
+              </>
+            ) : (
+              <>
+                <LayoutGrid size={14} aria-hidden="true" />
+                <span>Grid View</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => saveMutation.mutate()}
             disabled={saveMutation.isPending}
-            className="btn btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5"
+            className="btn btn-primary text-xs py-2 sm:py-1.5 px-3 min-h-[40px] sm:min-h-0 flex items-center justify-center gap-1.5 flex-1 sm:flex-none"
           >
-            {saveMutation.isPending ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
+            {saveMutation.isPending ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
             Save Timetable
           </button>
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-b border-border-subtle bg-surface-200/50">
-              <th className="px-3 py-2.5 text-left text-slate-500 w-14 font-medium">P</th>
-              {ALL_DAYS.map((d) => (
-                <th key={d} className={[
-                  'px-2 py-2.5 text-center font-medium min-w-[90px]',
-                  d === todayDayName() ? 'text-cv-400' : 'text-slate-500',
-                ].join(' ')}>
-                  {DAY_SHORT[d]}
-                  {d === todayDayName() && <span className="block text-[9px] text-cv-500 font-normal">today</span>}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {ALL_PERIODS.map((period) => (
-              <tr key={period} className="border-b border-border-subtle/40 hover:bg-surface-200/20">
-                <td className="px-3 py-1 text-slate-500 font-mono font-medium">{period}</td>
-                {ALL_DAYS.map((day) => {
-                  const val = getSection(day, period)
-                  return (
-                    <td key={day} className="px-1 py-1">
-                      <select
-                        value={val}
-                        onFocus={loadSections}
-                        onChange={(e) => setCell(day, period, e.target.value)}
-                        className={[
-                          'w-full rounded text-xs px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-cv-500 transition-colors',
-                          val
-                            ? 'bg-cv-900/40 border border-cv-700/50 text-cv-300 font-medium'
-                            : 'bg-surface-200 border border-border-subtle text-slate-500 hover:border-border-default',
-                        ].join(' ')}
-                      >
-                        <option value="">—</option>
-                        {sections.map((s) => (
-                          <option key={s._id} value={s.code}>{s.code}</option>
-                        ))}
-                        {/* Always show saved value even if sections list hasn't loaded */}
-                        {val && !sections.find((s) => s.code === val) && (
-                          <option value={val}>{val}</option>
-                        )}
-                      </select>
-                    </td>
-                  )
-                })}
+      {timetableView === 'day' ? (
+        /* ── Day-by-Day View (optional toggle) ── */
+        <div>
+          <div
+            className="flex items-center gap-1.5 px-3 py-3 border-b border-border-subtle overflow-x-auto scrollbar-none"
+            role="tablist"
+            aria-label="Select day of week"
+          >
+            {ALL_DAYS.map((day) => {
+              const isSelected = selectedDay === day
+              const isToday = day === today
+              const count = getDayCount(day)
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setSelectedDay(day)}
+                  className={[
+                    'relative flex-shrink-0 px-3 py-2 min-h-[40px] rounded-lg border text-xs font-medium transition-colors flex items-center gap-1.5',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset',
+                    isSelected
+                      ? 'bg-cv-600 border-cv-500 text-white'
+                      : isToday
+                      ? 'bg-cv-950/60 border-cv-700/50 text-cv-300'
+                      : 'bg-surface-200 border-border-subtle text-slate-400 hover:text-slate-200',
+                  ].join(' ')}
+                >
+                  <span>{DAY_SHORT[day]}</span>
+                  {count > 0 && (
+                    <span
+                      className={[
+                        'min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center',
+                        isSelected ? 'bg-white/20 text-white' : 'bg-cv-900/70 text-cv-300',
+                      ].join(' ')}
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="divide-y divide-border-subtle/50" role="tabpanel" aria-label={`${selectedDay} periods`}>
+            {ALL_PERIODS.map((period) => {
+              const val = getSection(selectedDay, period)
+              return (
+                <div key={period} className="flex items-center gap-3 px-4 py-2.5">
+                  <label
+                    htmlFor={`day-slot-${selectedDay}-${period}`}
+                    className="w-16 flex-shrink-0 text-xs font-mono font-medium text-slate-400"
+                  >
+                    Period {period}
+                  </label>
+                  <select
+                    id={`day-slot-${selectedDay}-${period}`}
+                    value={val}
+                    onFocus={loadSections}
+                    onChange={(e) => setCell(selectedDay, period, e.target.value)}
+                    aria-label={`${selectedDay} Period ${period} section`}
+                    className={[
+                      'flex-1 min-w-0 min-h-[44px] rounded-lg text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-cv-500 transition-colors',
+                      val
+                        ? 'bg-cv-900/40 border border-cv-700/50 text-cv-200 font-medium'
+                        : 'bg-surface-200 border border-border-subtle text-slate-400 hover:border-border-default',
+                    ].join(' ')}
+                  >
+                    <option value="">No class</option>
+                    {sections.map((s) => (
+                      <option key={s._id} value={s.code}>{s.code}</option>
+                    ))}
+                    {val && !sections.find((s) => s.code === val) && (
+                      <option value={val}>{val}</option>
+                    )}
+                  </select>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ) : (
+        /* ── Weekly Grid View (default / laptop version) ── */
+        <div
+          className="overflow-x-auto"
+          tabIndex={0}
+          role="region"
+          aria-labelledby="timetable-editor-heading"
+        >
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-border-subtle bg-surface-200/50">
+                <th className="sticky left-0 z-10 bg-surface-200 px-3 py-2.5 text-left text-slate-500 w-14 font-medium">P</th>
+                {ALL_DAYS.map((d) => (
+                  <th key={d} className={[
+                    'px-2 py-2.5 text-center font-medium min-w-[90px]',
+                    d === today ? 'text-cv-400' : 'text-slate-500',
+                  ].join(' ')}>
+                    {DAY_SHORT[d]}
+                    {d === today && <span className="block text-[9px] text-cv-500 font-normal">today</span>}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {ALL_PERIODS.map((period) => (
+                <tr key={period} className="border-b border-border-subtle/40 hover:bg-surface-200/20">
+                  <td className="sticky left-0 z-10 bg-surface-100 px-3 py-1 text-slate-500 font-mono font-medium">{period}</td>
+                  {ALL_DAYS.map((day) => {
+                    const val = getSection(day, period)
+                    return (
+                      <td key={day} className="px-1 py-1">
+                        <select
+                          value={val}
+                          onFocus={loadSections}
+                          onChange={(e) => setCell(day, period, e.target.value)}
+                          aria-label={`${day} Period ${period} section`}
+                          className={[
+                            'w-full rounded text-xs px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-cv-500 transition-colors',
+                            val
+                              ? 'bg-cv-900/40 border border-cv-700/50 text-cv-300 font-medium'
+                              : 'bg-surface-200 border border-border-subtle text-slate-500 hover:border-border-default',
+                          ].join(' ')}
+                        >
+                          <option value="">—</option>
+                          {sections.map((s) => (
+                            <option key={s._id} value={s.code}>{s.code}</option>
+                          ))}
+                          {/* Always show saved value even if sections list hasn't loaded */}
+                          {val && !sections.find((s) => s.code === val) && (
+                            <option value={val}>{val}</option>
+                          )}
+                        </select>
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Legend */}
-      <div className="px-5 py-3 border-t border-border-subtle/50 flex items-center gap-4 text-xs text-slate-600">
+      <div className="px-4 sm:px-5 py-3 border-t border-border-subtle/50 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded bg-cv-900/40 border border-cv-700/50 inline-block" />
+          <span className="w-3 h-3 rounded bg-cv-900/40 border border-cv-700/50 inline-block" aria-hidden="true" />
           Section assigned
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded bg-surface-200 border border-border-subtle inline-block" />
+          <span className="w-3 h-3 rounded bg-surface-200 border border-border-subtle inline-block" aria-hidden="true" />
           Empty (no group)
         </span>
-        <span className="ml-auto text-slate-700">Saving creates/updates class groups automatically</span>
+        <span className="w-full sm:w-auto sm:ml-auto text-slate-600">
+          Saving creates/updates class groups automatically
+        </span>
       </div>
     </div>
   )

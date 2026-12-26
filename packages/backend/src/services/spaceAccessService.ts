@@ -4,7 +4,7 @@ import { SystemSettings } from '../models/SystemSettings';
 const GLOBAL_SETTINGS_KEY = 'global';
 
 /**
- * Returns whether Space is globally enabled.
+ * Returns whether Space access is globally enabled for everyone.
  * Defaults to true when no settings document exists yet.
  */
 export async function isGlobalSpaceEnabled(): Promise<boolean> {
@@ -16,8 +16,7 @@ export async function isGlobalSpaceEnabled(): Promise<boolean> {
 }
 
 /**
- * Enables or disables Space globally for all universities and students.
- * Individual student blocks (isSpaceBlocked) are preserved across toggles.
+ * Enables or disables Space access globally for everyone across all universities.
  */
 export async function setGlobalSpaceEnabled(
   enabled: boolean,
@@ -42,28 +41,3 @@ export async function setGlobalSpaceEnabled(
   return doc ? doc.spaceEnabled !== false : Boolean(enabled);
 }
 
-/**
- * Pure helper to calculate effective Space access for a user.
- */
-export function computeEffectiveSpaceAccess(
-  globalEnabled: boolean,
-  user: { isSpaceBlocked?: boolean } | null | undefined
-): boolean {
-  if (!user) return false;
-  return Boolean(globalEnabled) && !Boolean(user.isSpaceBlocked);
-}
-
-/**
- * Calculates effective Space access from the DB global setting and user's block flag.
- */
-export async function getEffectiveSpaceAccess(
-  user: { isSpaceBlocked?: boolean } | null | undefined
-): Promise<{ hasAccess: boolean; globalEnabled: boolean; isSpaceBlocked: boolean }> {
-  const globalEnabled = await isGlobalSpaceEnabled();
-  const isSpaceBlocked = Boolean(user?.isSpaceBlocked);
-  return {
-    hasAccess: computeEffectiveSpaceAccess(globalEnabled, user),
-    globalEnabled,
-    isSpaceBlocked,
-  };
-}

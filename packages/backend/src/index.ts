@@ -29,18 +29,18 @@ import './models/AdminNotificationLog';
 import './models/SystemSettings';
 
 // ── Routes ────────────────────────────────────────────────────────────────────
-import authRoutes         from './routes/auth';
-import userRoutes         from './routes/users';
-import timetableRoutes    from './routes/timetable';
-import classGroupRoutes   from './routes/classGroups';
-import directChatRoutes   from './routes/directChats';
+import authRoutes from './routes/auth';
+import userRoutes from './routes/users';
+import timetableRoutes from './routes/timetable';
+import classGroupRoutes from './routes/classGroups';
+import directChatRoutes from './routes/directChats';
 import notificationRoutes from './routes/notifications';
 import academicHelpRoutes from './routes/academicHelp';
-import adminRoutes        from './routes/admin';
-import spaceRoutes        from './routes/space';
+import adminRoutes from './routes/admin';
+import spaceRoutes from './routes/space';
 
-const app          = express();
-const httpServer   = http.createServer(app);
+const app = express();
+const httpServer = http.createServer(app);
 const allowedOrigins = getAllowedOrigins();
 
 // ── Security Middleware ───────────────────────────────────────────────────────
@@ -50,14 +50,14 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc:  ["'self'"],
-        styleSrc:   ["'self'", "'unsafe-inline'"],
-        imgSrc:     ["'self'", 'data:', 'blob:', ...allowedOrigins],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:', ...allowedOrigins],
         connectSrc: ["'self'", 'wss:', 'ws:', ...allowedOrigins],
-        fontSrc:    ["'self'"],
-        objectSrc:  ["'none'"],
-        mediaSrc:   ["'self'"],
-        frameSrc:   ["'none'"],
+        fontSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        mediaSrc: ["'self'"],
+        frameSrc: ["'none'"],
         upgradeInsecureRequests: config.NODE_ENV === 'production' ? [] : null,
       },
     },
@@ -76,10 +76,10 @@ const corsOptions: cors.CorsOptions = {
     logger.warn('CORS blocked unauthorized origin', { origin, allowedOrigins });
     return callback(null, false);
   },
-  credentials:          true,
-  methods:              ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders:       ['Content-Type', 'Authorization', 'X-Requested-With'],
-  exposedHeaders:       ['X-RateLimit-Limit', 'X-RateLimit-Remaining'],
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining'],
   optionsSuccessStatus: 204,
 };
 
@@ -114,9 +114,9 @@ if (trustProxyHops > 0) {
 app.get('/health', (req, res) => {
   const dbStatus = getDatabaseStatus();
   res.status(200).json({
-    status:      'ok',
-    timestamp:   new Date().toISOString(),
-    uptime:      process.uptime(),
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
     environment: config.NODE_ENV,
     ...(config.NODE_ENV !== 'production' && {
       database: { connected: dbStatus.connected },
@@ -125,28 +125,28 @@ app.get('/health', (req, res) => {
 });
 
 app.get('/ready', async (req, res) => {
-  const dbStatus    = getDatabaseStatus();
+  const dbStatus = getDatabaseStatus();
   const redisStatus = await getRedisStatus();
-  const isReady     = dbStatus.connected;
+  const isReady = dbStatus.connected;
   res.status(isReady ? 200 : 503).json({
-    ready:  isReady,
+    ready: isReady,
     checks: {
-      database: dbStatus.connected   ? 'ok'      : 'error',
-      redis:    redisStatus.connected ? 'ok'      : 'degraded',
+      database: dbStatus.connected ? 'ok' : 'error',
+      redis: redisStatus.connected ? 'ok' : 'degraded',
     },
   });
 });
 
 // ── API Routes ────────────────────────────────────────────────────────────────
-app.use('/api/auth',          authRoutes);
-app.use('/api/users',         userRoutes);
-app.use('/api/timetable',     timetableRoutes);
-app.use('/api/class-groups',  classGroupRoutes);
-app.use('/api/direct-chats',  directChatRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/timetable', timetableRoutes);
+app.use('/api/class-groups', classGroupRoutes);
+app.use('/api/direct-chats', directChatRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/academic-help', academicHelpRoutes);
-app.use('/api/admin',         adminRoutes);
-app.use('/api/space',         spaceRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/space', spaceRoutes);
 
 // ── 404 ───────────────────────────────────────────────────────────────────────
 app.use('*', (req, res) => {
@@ -156,9 +156,9 @@ app.use('*', (req, res) => {
 // ── Global Error Handler ──────────────────────────────────────────────────────
 app.use((err: Error, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   logger.error('Unhandled error:', {
-    error:  err.message,
-    stack:  config.NODE_ENV !== 'production' ? err.stack : undefined,
-    path:   req.path,
+    error: err.message,
+    stack: config.NODE_ENV !== 'production' ? err.stack : undefined,
+    path: req.path,
     method: req.method,
   });
   sendError(res, 500, 'INTERNAL_ERROR', 'An unexpected error occurred');
@@ -171,7 +171,7 @@ async function startServer(): Promise<void> {
 
     // Reset stale online statuses from previous crashes/restarts
     const { User } = await import('./models/User');
-    await User.updateMany({ isOnline: true }, { isOnline: false }).catch(() => {});
+    await User.updateMany({ isOnline: true }, { isOnline: false }).catch(() => { });
 
     // Bootstrap initial admin (idempotent)
     await ensureInitialAdmin().catch((err) => {

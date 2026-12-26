@@ -87,11 +87,11 @@ export function ProfilePage() {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="max-w-2xl mx-auto px-6 py-8">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {/* Profile header */}
-        <div className="card p-6 mb-5">
+        <div className="card p-4 sm:p-6 mb-4 sm:mb-5">
           {/* Avatar with Upload */}
-          <div className="flex items-start gap-5 mb-5">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-4 sm:gap-5 mb-5">
             <div className="relative group flex-shrink-0">
               <input
                 ref={fileInputRef}
@@ -104,8 +104,9 @@ export function ProfilePage() {
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploadAvatarMut.isPending}
-                className="relative block rounded-full overflow-hidden focus:outline-none focus:ring-2 focus:ring-cv-400 group cursor-pointer"
-                title="Click to change profile picture"
+                className="relative block rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-400 group cursor-pointer"
+                title="Tap to change profile picture"
+                aria-label="Change profile picture"
               >
                 {currentUser.profileImageUrl ? (
                   <img
@@ -118,22 +119,31 @@ export function ProfilePage() {
                     {currentUser.fullName.charAt(0).toUpperCase()}
                   </div>
                 )}
-                <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity rounded-full">
+                {/* Always-visible camera pill on touch/mobile; hover overlay on desktop */}
+                <span className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full bg-cv-600 border-2 border-surface-100 flex items-center justify-center text-white sm:hidden">
                   {uploadAvatarMut.isPending ? (
-                    <Loader2 size={20} className="text-white animate-spin" />
+                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                   ) : (
-                    <Camera size={20} className="text-white drop-shadow" />
+                    <Camera size={13} aria-hidden="true" />
+                  )}
+                </span>
+                <div className="hidden sm:flex absolute inset-0 bg-black/40 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity rounded-full">
+                  {uploadAvatarMut.isPending ? (
+                    <Loader2 size={20} className="text-white animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Camera size={20} className="text-white drop-shadow" aria-hidden="true" />
                   )}
                 </div>
               </button>
             </div>
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-0 w-full">
               {/* Full Name */}
               {editingName ? (
-                <div className="flex items-center gap-2 mb-1">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mb-2">
                   <input
-                    className="input text-base py-1 px-2 flex-1"
+                    className="input text-base py-2 sm:py-1 px-2.5 min-h-[42px] sm:min-h-0 flex-1"
                     value={draftName}
+                    aria-label="Full name"
                     onChange={e => setDraftName(e.target.value)}
                     onKeyDown={e => {
                       if (e.key === 'Enter' && draftName.trim()) nameMut.mutate(draftName.trim())
@@ -141,23 +151,47 @@ export function ProfilePage() {
                     }}
                     autoFocus
                   />
-                  <button onClick={() => draftName.trim() && nameMut.mutate(draftName.trim())} className="btn-primary btn-xs"><Check size={12} /></button>
-                  <button onClick={() => setEditingName(false)} className="btn-secondary btn-xs"><X size={12} /></button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => draftName.trim() && nameMut.mutate(draftName.trim())}
+                      aria-label="Save name"
+                      className="btn-primary btn-xs flex-1 sm:flex-none min-h-[38px] sm:min-h-0 px-3"
+                    >
+                      <Check size={13} aria-hidden="true" />
+                      <span className="sm:hidden">Save</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingName(false)}
+                      aria-label="Cancel editing name"
+                      className="btn-secondary btn-xs flex-1 sm:flex-none min-h-[38px] sm:min-h-0 px-3"
+                    >
+                      <X size={13} aria-hidden="true" />
+                      <span className="sm:hidden">Cancel</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 mb-1">
-                  <h1 className="text-xl font-semibold text-white">{currentUser.fullName}</h1>
-                  <button onClick={() => { setDraftName(currentUser.fullName); setEditingName(true) }} className="text-slate-500 hover:text-white">
-                    <Edit2 size={13} />
+                <div className="flex items-center justify-center sm:justify-start gap-1.5 mb-1">
+                  <h1 className="text-lg sm:text-xl font-semibold text-white break-words min-w-0">{currentUser.fullName}</h1>
+                  <button
+                    type="button"
+                    onClick={() => { setDraftName(currentUser.fullName); setEditingName(true) }}
+                    aria-label="Edit name"
+                    className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0"
+                  >
+                    <Edit2 size={13} aria-hidden="true" />
                   </button>
                 </div>
               )}
 
               {/* Year — directly below full name, editable */}
               {editingYear ? (
-                <div className="flex items-center gap-2 mt-1">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mt-1">
                   <select
-                    className="input text-sm py-1 px-2"
+                    className="input text-sm py-2 sm:py-1 px-2.5 min-h-[42px] sm:min-h-0"
+                    aria-label="Academic year"
                     value={draftYear}
                     onChange={e => setDraftYear(Number(e.target.value))}
                   >
@@ -165,22 +199,40 @@ export function ProfilePage() {
                       <option key={y} value={y}>{YEAR_LABELS[y]}</option>
                     ))}
                   </select>
-                  <button
-                    onClick={() => yearMut.mutate(draftYear)}
-                    disabled={yearMut.isPending}
-                    className="btn-primary btn-xs"
-                  >
-                    {yearMut.isPending ? '…' : <Check size={12} />}
-                  </button>
-                  <button onClick={() => setEditingYear(false)} className="btn-secondary btn-xs"><X size={12} /></button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => yearMut.mutate(draftYear)}
+                      disabled={yearMut.isPending}
+                      aria-label="Save year"
+                      className="btn-primary btn-xs flex-1 sm:flex-none min-h-[38px] sm:min-h-0 px-3"
+                    >
+                      {yearMut.isPending ? '…' : <Check size={13} aria-hidden="true" />}
+                      <span className="sm:hidden">Save</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingYear(false)}
+                      aria-label="Cancel editing year"
+                      className="btn-secondary btn-xs flex-1 sm:flex-none min-h-[38px] sm:min-h-0 px-3"
+                    >
+                      <X size={13} aria-hidden="true" />
+                      <span className="sm:hidden">Cancel</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 mt-1">
+                <div className="flex items-center justify-center sm:justify-start gap-1.5 mt-0.5">
                   <span className="text-sm text-slate-400 flex items-center gap-1">
-                    <GraduationCap size={13} /> {YEAR_LABELS[year] ?? `Year ${year}`}
+                    <GraduationCap size={13} aria-hidden="true" /> {YEAR_LABELS[year] ?? `Year ${year}`}
                   </span>
-                  <button onClick={() => { setDraftYear(year); setEditingYear(true) }} className="text-slate-500 hover:text-white">
-                    <Edit2 size={11} />
+                  <button
+                    type="button"
+                    onClick={() => { setDraftYear(year); setEditingYear(true) }}
+                    aria-label="Edit year"
+                    className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0"
+                  >
+                    <Edit2 size={11} aria-hidden="true" />
                   </button>
                 </div>
               )}
@@ -188,41 +240,42 @@ export function ProfilePage() {
           </div>
 
           {/* Info rows */}
-          <div className="space-y-3 border-t border-border-subtle pt-4">
+          <div className="space-y-3.5 border-t border-border-subtle pt-4">
             {/* Email */}
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-surface-200 flex items-center justify-center text-slate-500 flex-shrink-0">
-                <Mail size={14} />
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-surface-200 flex items-center justify-center text-slate-500 flex-shrink-0 mt-0.5">
+                <Mail size={14} aria-hidden="true" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-2xs text-slate-500 uppercase tracking-wide">Email</p>
-                <p className="text-sm text-slate-300">{currentUser.email}</p>
+                <p className="text-sm text-slate-300 break-all">{currentUser.email}</p>
               </div>
             </div>
 
             {/* Organization */}
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-surface-200 flex items-center justify-center text-slate-500 flex-shrink-0">
-                <Building2 size={14} />
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-surface-200 flex items-center justify-center text-slate-500 flex-shrink-0 mt-0.5">
+                <Building2 size={14} aria-hidden="true" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-2xs text-slate-500 uppercase tracking-wide">Organization</p>
-                <p className="text-sm text-slate-300">{orgName}</p>
+                <p className="text-sm text-slate-300 break-words">{orgName}</p>
               </div>
             </div>
 
             {/* Department */}
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-surface-200 flex items-center justify-center text-slate-500 flex-shrink-0">
-                <BookOpen size={14} />
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-surface-200 flex items-center justify-center text-slate-500 flex-shrink-0 mt-0.5">
+                <BookOpen size={14} aria-hidden="true" />
               </div>
-              <div className="flex-1">
+              <div className="flex-1 min-w-0">
                 <p className="text-2xs text-slate-500 uppercase tracking-wide">Department / Major</p>
                 {editingDept ? (
-                  <div className="flex items-center gap-2 mt-0.5">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mt-1">
                     <input
-                      className="input text-xs py-1 px-2 flex-1"
+                      className="input text-xs py-2 sm:py-1 px-2.5 min-h-[42px] sm:min-h-0 flex-1"
                       placeholder="e.g. Computer Science, Mechanical…"
+                      aria-label="Department or major"
                       value={draftDept}
                       onChange={e => setDraftDept(e.target.value)}
                       onKeyDown={e => {
@@ -231,16 +284,39 @@ export function ProfilePage() {
                       }}
                       autoFocus
                     />
-                    <button onClick={() => deptMut.mutate(draftDept.trim())} className="btn-primary btn-xs"><Check size={12} /></button>
-                    <button onClick={() => setEditingDept(false)} className="btn-secondary btn-xs"><X size={12} /></button>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => deptMut.mutate(draftDept.trim())}
+                        aria-label="Save department"
+                        className="btn-primary btn-xs flex-1 sm:flex-none min-h-[38px] sm:min-h-0 px-3"
+                      >
+                        <Check size={13} aria-hidden="true" />
+                        <span className="sm:hidden">Save</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingDept(false)}
+                        aria-label="Cancel editing department"
+                        className="btn-secondary btn-xs flex-1 sm:flex-none min-h-[38px] sm:min-h-0 px-3"
+                      >
+                        <X size={13} aria-hidden="true" />
+                        <span className="sm:hidden">Cancel</span>
+                      </button>
+                    </div>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm text-slate-300">
+                  <div className="flex items-center justify-between sm:justify-start gap-2">
+                    <p className="text-sm text-slate-300 break-words min-w-0">
                       {currentUser.department || <span className="italic text-slate-600">Not set</span>}
                     </p>
-                    <button onClick={() => { setDraftDept(currentUser.department ?? ''); setEditingDept(true) }} className="text-slate-500 hover:text-white">
-                      <Edit2 size={11} />
+                    <button
+                      type="button"
+                      onClick={() => { setDraftDept(currentUser.department ?? ''); setEditingDept(true) }}
+                      aria-label="Edit department"
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0"
+                    >
+                      <Edit2 size={11} aria-hidden="true" />
                     </button>
                   </div>
                 )}
@@ -248,11 +324,11 @@ export function ProfilePage() {
             </div>
 
             {/* Role */}
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-surface-200 flex items-center justify-center text-slate-500 flex-shrink-0">
-                <User size={14} />
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-surface-200 flex items-center justify-center text-slate-500 flex-shrink-0 mt-0.5">
+                <User size={14} aria-hidden="true" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-2xs text-slate-500 uppercase tracking-wide">Role</p>
                 <p className="text-sm text-slate-300">{currentUser.role}</p>
               </div>
@@ -261,37 +337,50 @@ export function ProfilePage() {
         </div>
 
         {/* Bio */}
-        <div className="card p-5">
+        <div className="card p-4 sm:p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-slate-300">Bio</h2>
             {!editingBio && (
-              <button onClick={() => { setDraftBio(currentUser.bio ?? ''); setEditingBio(true) }} className="text-slate-500 hover:text-white">
-                <Edit2 size={13} />
+              <button
+                type="button"
+                onClick={() => { setDraftBio(currentUser.bio ?? ''); setEditingBio(true) }}
+                aria-label="Edit bio"
+                className="inline-flex items-center justify-center w-8 h-8 -my-1 -mr-1 rounded-lg text-slate-500 hover:text-white hover:bg-surface-200 transition-colors"
+              >
+                <Edit2 size={13} aria-hidden="true" />
               </button>
             )}
           </div>
           {editingBio ? (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <textarea
-                className="input w-full min-h-[80px] resize-none text-sm"
+                className="input w-full min-h-[96px] resize-none text-sm"
                 placeholder="Write something about yourself…"
+                aria-label="Bio"
                 value={draftBio}
                 onChange={e => setDraftBio(e.target.value)}
                 autoFocus
               />
-              <div className="flex gap-2 justify-end">
-                <button onClick={() => setEditingBio(false)} className="btn-secondary btn-xs">Cancel</button>
+              <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
                 <button
+                  type="button"
+                  onClick={() => setEditingBio(false)}
+                  className="btn-secondary btn-xs w-full sm:w-auto min-h-[42px] sm:min-h-0 px-4"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
                   onClick={() => bioMut.mutate(draftBio)}
                   disabled={bioMut.isPending}
-                  className="btn-primary btn-xs"
+                  className="btn-primary btn-xs w-full sm:w-auto min-h-[42px] sm:min-h-0 px-4"
                 >
                   {bioMut.isPending ? 'Saving…' : 'Save'}
                 </button>
               </div>
             </div>
           ) : (
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-slate-400 break-words whitespace-pre-wrap">
               {currentUser.bio || <span className="italic text-slate-600">No bio yet</span>}
             </p>
           )}

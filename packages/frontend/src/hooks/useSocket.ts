@@ -7,7 +7,7 @@
 import { useEffect, useCallback } from 'react'
 import { io, Socket } from 'socket.io-client'
 import { useAuthStore, useNotificationStore } from '@/store'
-import { academicHelpApi, getAccessToken, spaceApi, SOCKET_URL } from '@/api'
+import { academicHelpApi, getAccessToken, SOCKET_URL } from '@/api'
 import { useQueryClient, QueryClient } from '@tanstack/react-query'
 
 let globalSocket: Socket | null = null
@@ -39,7 +39,7 @@ function syncHelpUnreadCount() {
         useNotificationStore.getState().setAcademicHelpUnreadCount(pendingIncoming + unseenAcceptedSent)
       }
     })
-    .catch(() => {})
+    .catch(() => { })
 }
 
 function setupSocketListeners(socket: Socket, queryClient: QueryClient) {
@@ -98,20 +98,15 @@ function setupSocketListeners(socket: Socket, queryClient: QueryClient) {
     }
   })
 
-  // Real-time Space access updates (global enable/disable or per-user block/unblock)
-  socket.on('space:access-updated', () => {
-    spaceApi.getMyAccess()
-      .then((res: any) => {
-        const currentUser = useAuthStore.getState().user
-        if (currentUser && typeof res?.hasAccess === 'boolean') {
-          useAuthStore.getState().setUser({
-            ...currentUser,
-            hasSpaceAccess: res.hasAccess,
-            isSpaceBlocked: Boolean(res.isSpaceBlocked),
-          })
-        }
+  // Real-time global Space access updates
+  socket.on('space:access-updated', (data: { hasAccess?: boolean }) => {
+    const currentUser = useAuthStore.getState().user
+    if (currentUser && typeof data?.hasAccess === 'boolean') {
+      useAuthStore.getState().setUser({
+        ...currentUser,
+        hasSpaceAccess: data.hasAccess,
       })
-      .catch(() => {})
+    }
     queryClient.invalidateQueries({ queryKey: ['space-my-access'] })
     queryClient.invalidateQueries({ queryKey: ['space-search'] })
   })

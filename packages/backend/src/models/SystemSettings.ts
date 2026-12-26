@@ -18,7 +18,7 @@ const SystemSettingsSchema = new Schema<ISystemSettings>(
     },
     spaceEnabled: {
       type: Boolean,
-      default: true, // Space is enabled by default for all universities and students
+      default: true, // Enabled by default for everyone across all universities
     },
     updatedBy: {
       type: Schema.Types.ObjectId,
@@ -34,3 +34,4 @@ export const SystemSettings = mongoose.model<ISystemSettings>(
   'SystemSettings',
   SystemSettingsSchema
 );
+

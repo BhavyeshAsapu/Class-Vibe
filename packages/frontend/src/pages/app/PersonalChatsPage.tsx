@@ -1,8 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { directChatsApi, resolveAssetUrl } from '@/api'
 import { useAuthStore, useNotificationStore } from '@/store'
 import { useSocket } from '@/hooks/useSocket'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import type { DirectChat, DirectChatMessage } from '@/types'
 import {
   MessageCircle,
@@ -12,6 +14,7 @@ import {
   X,
   Check,
   CheckCheck,
+  ArrowLeft,
 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { format, formatDistanceToNow, parseISO } from 'date-fns'
@@ -21,10 +24,21 @@ export function PersonalChatsPage() {
   const { user } = useAuthStore()
   const { setDirectUnreadCount } = useNotificationStore()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const isMobile = useIsMobile()
   const myId = user?._id ?? user?.id
 
-  const [activeChat, setActiveChat] = useState<DirectChat | null>(null)
+  const urlChatId = searchParams.get('chat')
+  const [desktopChatId, setDesktopChatId] = useState<string | null>(null)
   const [profileModalUser, setProfileModalUser] = useState<any | null>(null)
+
+  const pushedHistoryRef = useRef(false)
+  const lastMarkedIdRef = useRef<string | null>(null)
+  const lastSelectedChatIdRef = useRef<string | null>(null)
+  const prevMobileChatOpenRef = useRef(false)
+  const listRef = useRef<HTMLDivElement>(null)
+  const backBtnRef = useRef<HTMLButtonElement>(null)
 
   const { data: directChats, isLoading } = useQuery<DirectChat[]>({
     queryKey: ['direct-chats'],
@@ -42,15 +56,15 @@ export function PersonalChatsPage() {
     }
   }, [directChats, setDirectUnreadCount])
 
-  // Auto-select first chat
-  useEffect(() => {
-    if (!activeChat && chatList.length > 0) {
-      handleSelectChat(chatList[0])
-    }
-  }, [chatList.length, activeChat])
+  const urlChat = urlChatId ? chatList.find((c) => c._id === urlChatId) ?? null : null
+  const desktopChat =
+    (desktopChatId ? chatList.find((c) => c._id === desktopChatId) : null) ??
+    chatList[0] ??
+    null
+  const activeChat: DirectChat | null = isMobile ? urlChat : (urlChat ?? desktopChat)
+  const mobileChatOpen = isMobile && Boolean(activeChat)
 
-  const handleSelectChat = (chat: DirectChat) => {
-    setActiveChat(chat)
+  const markChatAsRead = useCallback((chat: DirectChat) => {
     if (chat.unreadCount && chat.unreadCount > 0) {
       directChatsApi.markAsRead(chat._id).catch(() => {})
       queryClient.setQueryData(['direct-chats'], (old: DirectChat[] | undefined) => {
@@ -58,15 +72,96 @@ export function PersonalChatsPage() {
         return old.map((c) => (c._id === chat._id ? { ...c, unreadCount: 0 } : c))
       })
     }
+  }, [queryClient])
+
+  // Keep pushed-history flag in sync with OS/browser back navigation
+  useEffect(() => {
+    if (!urlChatId) {
+      pushedHistoryRef.current = false
+    }
+  }, [urlChatId])
+
+  // Mark active chat as read when opened (and remember desktop fallback selection)
+  useEffect(() => {
+    if (!activeChat) {
+      lastMarkedIdRef.current = null
+      return
+    }
+    if (!isMobile && !desktopChatId) {
+      setDesktopChatId(activeChat._id)
+    }
+    if (lastMarkedIdRef.current !== activeChat._id) {
+      lastMarkedIdRef.current = activeChat._id
+      markChatAsRead(activeChat)
+    }
+  }, [activeChat, isMobile, desktopChatId, markChatAsRead])
+
+  // Move focus between back button and previously selected list item on mobile transitions
+  useEffect(() => {
+    const wasOpen = prevMobileChatOpenRef.current
+    prevMobileChatOpenRef.current = mobileChatOpen
+    if (!isMobile) return
+
+    if (!wasOpen && mobileChatOpen) {
+      const id = requestAnimationFrame(() => {
+        backBtnRef.current?.focus({ preventScroll: true })
+      })
+      return () => cancelAnimationFrame(id)
+    }
+
+    if (wasOpen && !mobileChatOpen) {
+      const lastId = lastSelectedChatIdRef.current
+      const id = requestAnimationFrame(() => {
+        if (lastId) {
+          const btn = listRef.current?.querySelector<HTMLButtonElement>(`[data-chat-id="${CSS.escape(lastId)}"]`)
+          if (btn) {
+            btn.focus({ preventScroll: true })
+            return
+          }
+        }
+        listRef.current?.focus({ preventScroll: true })
+      })
+      return () => cancelAnimationFrame(id)
+    }
+  }, [mobileChatOpen, isMobile])
+
+  const handleSelectChat = (chat: DirectChat) => {
+    lastSelectedChatIdRef.current = chat._id
+    setDesktopChatId(chat._id)
+    if (isMobile) {
+      if (urlChatId !== chat._id) {
+        pushedHistoryRef.current = true
+        setSearchParams({ chat: chat._id }, { replace: Boolean(urlChatId) })
+      }
+    } else if (urlChatId) {
+      setSearchParams({}, { replace: true })
+    }
+    markChatAsRead(chat)
+  }
+
+  const handleBackToList = () => {
+    if (pushedHistoryRef.current) {
+      pushedHistoryRef.current = false
+      navigate(-1)
+    } else {
+      setSearchParams({}, { replace: true })
+    }
   }
 
   return (
-    <div className="flex-1 flex overflow-hidden">
-      {/* ── Left sidebar ── */}
-      <div className="w-80 flex-shrink-0 border-r border-border-subtle flex flex-col bg-surface-100">
-        <div className="px-4 py-4 border-b border-border-subtle">
+    <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+      {/* ── Left sidebar (full-width list on mobile when no chat is open) ── */}
+      <div
+        ref={listRef}
+        tabIndex={-1}
+        className={[
+          'w-full md:w-80 flex-shrink-0 md:border-r border-border-subtle flex-col bg-surface-100 min-w-0 min-h-0 focus:outline-none',
+          mobileChatOpen ? 'hidden md:flex' : 'flex',
+        ].join(' ')}
+      >
+        <div className="px-4 py-4 border-b border-border-subtle flex-shrink-0">
           <h1 className="text-base font-semibold text-white flex items-center gap-2">
-            <MessageCircle size={16} className="text-emerald-400" />
+            <MessageCircle size={16} className="text-emerald-400" aria-hidden="true" />
             Personal Chats
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -81,7 +176,7 @@ export function PersonalChatsPage() {
             </div>
           ) : chatList.length === 0 ? (
             <div className="px-4 py-8 text-center">
-              <MessageCircle size={28} className="text-slate-700 mx-auto mb-2" />
+              <MessageCircle size={28} className="text-slate-700 mx-auto mb-2" aria-hidden="true" />
               <p className="text-xs text-slate-500 font-medium">No personal chats yet.</p>
               <p className="text-2xs text-slate-600 mt-1 leading-relaxed">
                 Click any member's avatar in a class group to start a direct chat.
@@ -98,12 +193,15 @@ export function PersonalChatsPage() {
                 return (
                   <button
                     key={chat._id}
+                    type="button"
+                    data-chat-id={chat._id}
                     onClick={() => handleSelectChat(chat)}
                     className={[
-                      'w-full text-left px-3 py-2.5 rounded-lg transition-colors flex items-center gap-2.5',
+                      'w-full text-left px-3 py-2.5 min-h-[58px] rounded-lg border transition-colors duration-100 flex items-center gap-2.5',
+                      'focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset',
                       isActive
-                        ? 'bg-cv-900/60 text-white border border-cv-600/40'
-                        : 'text-slate-300 hover:bg-surface-200 hover:text-white',
+                        ? 'bg-cv-900/60 text-white border-cv-600/40'
+                        : 'border-transparent text-slate-300 hover:bg-surface-200 hover:text-white',
                     ].join(' ')}
                   >
                     <div className="relative flex-shrink-0">
@@ -146,16 +244,24 @@ export function PersonalChatsPage() {
         </div>
       </div>
 
-      {/* ── Main panel ── */}
-      <div className="flex-1 flex flex-col min-w-0 bg-surface-0">
+      {/* ── Main panel (full-width on mobile when a chat is open) ── */}
+      <div
+        className={[
+          'flex-1 flex-col min-w-0 min-h-0 bg-surface-0',
+          mobileChatOpen ? 'flex' : 'hidden md:flex',
+        ].join(' ')}
+      >
         {activeChat ? (
           <ChatPanel
+            key={activeChat._id}
             chat={activeChat}
+            onBack={handleBackToList}
+            backButtonRef={backBtnRef}
             onOpenProfile={(u) => setProfileModalUser(u)}
           />
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-            <MessageCircle size={48} className="text-slate-700 mb-4" />
+            <MessageCircle size={48} className="text-slate-700 mb-4" aria-hidden="true" />
             <h2 className="text-slate-300 font-medium mb-1">No conversation selected</h2>
             <p className="text-slate-600 text-sm">
               Select a personal chat from the list, or start one from a class group.
@@ -178,9 +284,13 @@ export function PersonalChatsPage() {
 // ─── Chat Panel ───────────────────────────────────────────────────────────────
 function ChatPanel({
   chat,
+  onBack,
+  backButtonRef,
   onOpenProfile,
 }: {
   chat: DirectChat
+  onBack?: () => void
+  backButtonRef?: React.RefObject<HTMLButtonElement>
   onOpenProfile(user: any): void
 }) {
   const { user } = useAuthStore()
@@ -218,6 +328,7 @@ function ChatPanel({
     return () => {
       socket.off('direct:typing', handleTyping)
       socket.off('direct:read', handleRead)
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current)
     }
   }, [socket, otherId, chat._id, queryClient])
 
@@ -264,9 +375,20 @@ function ChatPanel({
   return (
     <>
       {/* Header */}
-      <div className="px-5 py-3.5 border-b border-border-subtle flex items-center justify-between flex-shrink-0 bg-surface-100/50">
-        <div className="flex items-center gap-3">
-          <div className="relative">
+      <div className="px-3 sm:px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-2 flex-shrink-0 bg-surface-100/50">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+          {onBack && (
+            <button
+              ref={backButtonRef}
+              type="button"
+              onClick={onBack}
+              className="md:hidden inline-flex items-center justify-center w-11 h-11 -ml-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset"
+              aria-label="Back to personal chats"
+            >
+              <ArrowLeft size={20} aria-hidden="true" />
+            </button>
+          )}
+          <div className="relative flex-shrink-0">
             <div className="w-9 h-9 rounded-full bg-surface-200 border border-border-subtle flex items-center justify-center text-sm font-bold text-slate-200 overflow-hidden">
               {other?.profileImageUrl ? (
                 <img src={resolveAssetUrl(other.profileImageUrl)} alt={other.fullName} className="w-full h-full object-cover" />
@@ -278,30 +400,34 @@ function ChatPanel({
               <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-surface-100" />
             )}
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-white">{other?.fullName || 'Classmate'}</h2>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-sm font-semibold text-white truncate">{other?.fullName || 'Classmate'}</h2>
               {other?.year && (
-                <span className="badge badge-default text-xs">Year {other.year}</span>
+                <span className="hidden sm:inline-flex badge badge-default text-xs flex-shrink-0">Year {other.year}</span>
               )}
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {other?.isOnline ? 'Online' : 'Offline'} · {other?.email}
+            <p className="text-xs text-slate-400 mt-0.5 truncate">
+              {other?.isOnline ? 'Online' : 'Offline'}
+              {other?.year ? <span className="sm:hidden"> · Year {other.year}</span> : null}
+              {other?.email ? <span className="hidden sm:inline"> · {other.email}</span> : null}
             </p>
           </div>
         </div>
 
         <button
+          type="button"
           onClick={() => onOpenProfile(other)}
-          className="btn-secondary btn-sm flex items-center gap-1.5"
+          className="btn-secondary btn-sm flex items-center gap-1.5 flex-shrink-0 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0"
+          aria-label="View profile"
         >
-          <UserIcon size={13} />
-          <span>View Profile</span>
+          <UserIcon size={13} aria-hidden="true" />
+          <span className="hidden sm:inline">View Profile</span>
         </button>
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+      <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3">
         {isLoading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-3/4" />)}
@@ -326,7 +452,7 @@ function ChatPanel({
 
             return (
               <div key={msg._id} className={['flex gap-2.5', isMe ? 'flex-row-reverse' : ''].join(' ')}>
-                <div className={['flex flex-col max-w-[70%]', isMe ? 'items-end' : 'items-start'].join(' ')}>
+                <div className={['flex flex-col max-w-[82%] sm:max-w-[70%]', isMe ? 'items-end' : 'items-start'].join(' ')}>
                   <div
                     className={[
                       'px-3.5 py-2 rounded-xl text-sm break-words',
@@ -368,7 +494,7 @@ function ChatPanel({
       </div>
 
       {/* Input */}
-      <div className="px-5 py-3 border-t border-border-subtle flex-shrink-0 bg-surface-100/30">
+      <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-border-subtle flex-shrink-0 bg-surface-100/30">
         <div className="flex items-end gap-2">
           <textarea
             value={content}
@@ -379,15 +505,16 @@ function ChatPanel({
                 handleSend()
               }
             }}
-            placeholder={`Message ${other?.fullName || 'classmate'}… (Enter to send)`}
+            placeholder={`Message ${other?.fullName || 'classmate'}…`}
             rows={1}
-            className="flex-1 resize-none input text-sm py-2.5 min-h-[42px] max-h-28"
+            className="flex-1 resize-none input text-sm py-2.5 min-h-[44px] sm:min-h-[42px] max-h-28"
             style={{ scrollbarWidth: 'thin' }}
           />
           <button
+            type="button"
             onClick={handleSend}
             disabled={!content.trim() || sendMut.isPending}
-            className="btn btn-primary p-2.5 flex-shrink-0 h-10"
+            className="btn btn-primary p-2.5 flex-shrink-0 min-w-[44px] h-[44px] sm:min-w-0 sm:h-10"
             aria-label="Send"
           >
             {sendMut.isPending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}

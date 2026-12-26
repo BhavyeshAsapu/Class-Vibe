@@ -13,12 +13,12 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { clsx } from 'clsx'
 
 const STATUS_CFG = {
-  PENDING:   { label: 'Pending',   color: 'badge-warning', Icon: Clock },
-  OPEN:      { label: 'Open',      color: 'badge-success', Icon: Clock },
-  ACCEPTED:  { label: 'Accepted',  color: 'badge-primary', Icon: CheckCircle },
-  REJECTED:  { label: 'Rejected',  color: 'badge-danger',  Icon: XCircle },
-  CANCELLED: { label: 'Cancelled', color: 'badge-muted',   Icon: XCircle },
-  COMPLETED: { label: 'Completed', color: 'badge-muted',   Icon: CheckCircle },
+  PENDING: { label: 'Pending', color: 'badge-warning', Icon: Clock },
+  OPEN: { label: 'Open', color: 'badge-success', Icon: Clock },
+  ACCEPTED: { label: 'Accepted', color: 'badge-primary', Icon: CheckCircle },
+  REJECTED: { label: 'Rejected', color: 'badge-danger', Icon: XCircle },
+  CANCELLED: { label: 'Cancelled', color: 'badge-muted', Icon: XCircle },
+  COMPLETED: { label: 'Completed', color: 'badge-muted', Icon: CheckCircle },
 } as const
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -41,20 +41,25 @@ function ClassmatesPreviewModal({
   onClose(): void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="card w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden">
-        <div className="p-4 border-b border-border-subtle flex items-center justify-between">
-          <div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4">
+      <div className="card w-full max-w-md max-h-[85dvh] flex flex-col overflow-hidden">
+        <div className="p-4 border-b border-border-subtle flex items-center justify-between gap-2 flex-shrink-0">
+          <div className="min-w-0">
             <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Users size={16} className="text-cv-400" />
-              <span>Available Classmates</span>
+              <Users size={16} className="text-cv-400 flex-shrink-0" aria-hidden="true" />
+              <span className="truncate">Available Classmates</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               {students.length} classmate{students.length !== 1 ? 's' : ''} in this timetable slot
             </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
-            <X size={18} />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex items-center justify-center w-10 h-10 -mr-2 rounded-lg text-slate-400 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0"
+          >
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
@@ -104,13 +109,15 @@ function HelpUserProfileModal({
   onMessage(userId: string): void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="card w-full max-w-sm overflow-hidden p-6 relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4">
+      <div className="card w-full max-w-sm overflow-hidden p-5 sm:p-6 relative">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors"
+          aria-label="Close"
+          className="absolute top-2.5 right-2.5 inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-400 hover:text-white hover:bg-surface-200 transition-colors"
         >
-          <X size={18} />
+          <X size={18} aria-hidden="true" />
         </button>
 
         <div className="flex flex-col items-center text-center">
@@ -154,10 +161,11 @@ function HelpUserProfileModal({
 
           <div className="w-full mt-5">
             <button
+              type="button"
               onClick={() => onMessage(user._id || user.id)}
-              className="btn btn-primary w-full py-2 flex items-center justify-center gap-2 text-sm shadow-sm"
+              className="btn btn-primary w-full py-2.5 min-h-[44px] flex items-center justify-center gap-2 text-sm shadow-sm"
             >
-              <MessageSquare size={15} />
+              <MessageSquare size={15} aria-hidden="true" />
               <span>Send Direct Message</span>
             </button>
           </div>
@@ -171,11 +179,11 @@ function HelpUserProfileModal({
 function NewRequestModal({ onClose }: { onClose(): void }) {
   const queryClient = useQueryClient()
   const [subject, setSubject] = useState('')
-  const [topic,   setTopic]   = useState('')
+  const [topic, setTopic] = useState('')
   const [message, setMessage] = useState('')
-  const [mode, setMode]       = useState<'timetable' | 'direct'>('timetable')
-  const [day, setDay]                 = useState('')
-  const [period, setPeriod]           = useState('')
+  const [mode, setMode] = useState<'timetable' | 'direct'>('timetable')
+  const [day, setDay] = useState('')
+  const [period, setPeriod] = useState('')
   const [sectionCode, setSectionCode] = useState('')
   const [selectedStudentId, setSelectedStudentId] = useState('')
   const [showMembersPreview, setShowMembersPreview] = useState(false)
@@ -216,11 +224,11 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
   const createMut = useMutation({
     mutationFn: () => academicHelpApi.createRequest({
       subject: subject.trim(),
-      topic:   topic.trim(),
+      topic: topic.trim(),
       message: message.trim(),
       ...(mode === 'direct' ? { targetUserId: selectedStudentId } : {
-        day:         day || undefined,
-        period:      period ? Number(period) : undefined,
+        day: day || undefined,
+        period: period ? Number(period) : undefined,
         sectionCode: sectionCode || undefined,
       }),
     }),
@@ -241,22 +249,28 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-        <div className="card w-full max-w-lg max-h-[90vh] overflow-y-auto">
-          <div className="flex items-center justify-between p-5 border-b border-border-subtle">
-            <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <GraduationCap size={16} className="text-cv-400" /> New Help Request
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4">
+        <div className="card w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden">
+          <div className="flex items-center justify-between gap-2 px-4 py-3.5 sm:p-5 border-b border-border-subtle flex-shrink-0">
+            <h2 className="text-base font-semibold text-white flex items-center gap-2 min-w-0">
+              <GraduationCap size={16} className="text-cv-400 flex-shrink-0" aria-hidden="true" />
+              <span className="truncate">New Help Request</span>
             </h2>
-            <button onClick={onClose} className="text-slate-500 hover:text-white transition-colors">
-              <X size={18} />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="inline-flex items-center justify-center w-10 h-10 -mr-2 rounded-lg text-slate-400 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0"
+            >
+              <X size={18} aria-hidden="true" />
             </button>
           </div>
 
-          <div className="p-5 space-y-4">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1">Subject / Course</label>
               <input
-                className="input w-full"
+                className="input w-full min-h-[42px] sm:min-h-0"
                 placeholder="e.g. Mathematics, Physics, Data Structures…"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
@@ -265,7 +279,7 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1">Topic</label>
               <input
-                className="input w-full"
+                className="input w-full min-h-[42px] sm:min-h-0"
                 placeholder="e.g. Integration, Dynamic Programming, Thermodynamics…"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
@@ -274,7 +288,7 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1">Message</label>
               <textarea
-                className="input w-full min-h-[80px] resize-none"
+                className="input w-full min-h-[88px] resize-none"
                 placeholder="Describe what concepts or problems you need help with…"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
@@ -284,7 +298,7 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
             {/* Mode toggle */}
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-2">Send to</label>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -292,22 +306,22 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
                     setSelectedStudentId('')
                   }}
                   className={clsx(
-                    'flex-1 btn-sm flex items-center justify-center gap-1.5 transition-all',
+                    'w-full btn-sm min-h-[42px] sm:min-h-0 flex items-center justify-center gap-1.5 transition-colors',
                     mode === 'timetable' ? 'btn-primary shadow-sm' : 'btn-secondary'
                   )}
                 >
-                  <Users size={13} />
+                  <Users size={13} aria-hidden="true" />
                   <span>Classmates (timetable)</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setMode('direct')}
                   className={clsx(
-                    'flex-1 btn-sm flex items-center justify-center gap-1.5 transition-all',
+                    'w-full btn-sm min-h-[42px] sm:min-h-0 flex items-center justify-center gap-1.5 transition-colors',
                     mode === 'direct' ? 'btn-primary shadow-sm' : 'btn-secondary'
                   )}
                 >
-                  <User size={13} />
+                  <User size={13} aria-hidden="true" />
                   <span>Specific person</span>
                 </button>
               </div>
@@ -318,11 +332,11 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
               <p className="text-xs font-medium text-slate-300">
                 Filter timetable slot:
               </p>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-2">
                 <div>
                   <label className="block text-[10px] text-slate-400 mb-1">Day</label>
                   <select
-                    className="input text-xs w-full py-1.5"
+                    className="input text-xs w-full py-2 sm:py-1.5 min-h-[42px] sm:min-h-0"
                     value={day}
                     onChange={(e) => setDay(e.target.value)}
                   >
@@ -335,7 +349,7 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
                 <div>
                   <label className="block text-[10px] text-slate-400 mb-1">Period</label>
                   <select
-                    className="input text-xs w-full py-1.5"
+                    className="input text-xs w-full py-2 sm:py-1.5 min-h-[42px] sm:min-h-0"
                     value={period}
                     onChange={(e) => setPeriod(e.target.value)}
                   >
@@ -348,7 +362,7 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
                 <div>
                   <label className="block text-[10px] text-slate-400 mb-1">Section</label>
                   <select
-                    className="input text-xs w-full py-1.5"
+                    className="input text-xs w-full py-2 sm:py-1.5 min-h-[42px] sm:min-h-0"
                     value={sectionCode}
                     onChange={(e) => setSectionCode(e.target.value)}
                   >
@@ -370,9 +384,9 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
                       <p className="text-xs text-amber-400 font-medium">No classmates available in this slot</p>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between p-2.5 bg-surface-300/60 rounded-lg border border-border-subtle">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-surface-300/60 rounded-lg border border-border-subtle">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
                         <span className="text-xs text-emerald-400 font-medium">
                           {studentList.length} matching classmate{studentList.length !== 1 ? 's' : ''} found
                         </span>
@@ -380,10 +394,10 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
                       <button
                         type="button"
                         onClick={() => setShowMembersPreview(true)}
-                        className="btn-secondary btn-xs flex items-center gap-1.5 text-cv-300 hover:text-white"
+                        className="btn-secondary btn-xs min-h-[36px] sm:min-h-0 flex items-center gap-1.5 text-cv-300 hover:text-white flex-shrink-0"
                         title="View matching classmates"
                       >
-                        <Eye size={13} />
+                        <Eye size={13} aria-hidden="true" />
                         <span>View members</span>
                       </button>
                     </div>
@@ -394,13 +408,13 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
               {/* Mode B: Specific person selection list */}
               {mode === 'direct' && (
                 <div className="pt-2 border-t border-border-subtle/60 space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-medium text-slate-300">
                       Select a student:
                     </label>
                     {selectedStudentId && (
-                      <span className="text-2xs text-cv-400 font-medium flex items-center gap-1">
-                        <Check size={11} /> 1 student selected
+                      <span className="text-2xs text-cv-400 font-medium flex items-center gap-1 flex-shrink-0">
+                        <Check size={11} aria-hidden="true" /> 1 selected
                       </span>
                     )}
                   </div>
@@ -423,10 +437,10 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
                             type="button"
                             onClick={() => setSelectedStudentId(String(st._id || st.id))}
                             className={clsx(
-                              'w-full flex items-center justify-between p-2 rounded-lg text-left transition-all',
+                              'w-full flex items-center justify-between gap-2 p-2.5 min-h-[52px] rounded-lg border text-left transition-colors',
                               isSelected
-                                ? 'bg-cv-900/60 border border-cv-500 text-white shadow-sm'
-                                : 'hover:bg-surface-300/60 text-slate-300'
+                                ? 'bg-cv-900/60 border-cv-500 text-white shadow-sm'
+                                : 'border-transparent hover:bg-surface-300/60 text-slate-300'
                             )}
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
@@ -449,7 +463,7 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
 
                             <div className="flex items-center gap-2 flex-shrink-0">
                               {st.year && (
-                                <span className="badge badge-default text-2xs">Year {st.year}</span>
+                                <span className="hidden sm:inline-flex badge badge-default text-2xs">Year {st.year}</span>
                               )}
                               <div className={clsx(
                                 'w-4 h-4 rounded-full border flex items-center justify-center transition-colors',
@@ -468,17 +482,26 @@ function NewRequestModal({ onClose }: { onClose(): void }) {
             </div>
           </div>
 
-          <div className="p-5 border-t border-border-subtle flex gap-3 justify-end items-center">
+          <div className="px-4 py-3.5 sm:p-5 border-t border-border-subtle flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 sm:justify-end sm:items-center flex-shrink-0 bg-surface-100">
             {mode === 'direct' && !selectedStudentId && (
-              <span className="text-2xs text-slate-500 mr-auto">Please select a student above</span>
+              <span className="text-2xs text-slate-500 text-center sm:text-left sm:mr-auto">
+                Please select a student above
+              </span>
             )}
-            <button onClick={onClose} className="btn-secondary btn-sm">Cancel</button>
             <button
+              type="button"
+              onClick={onClose}
+              className="btn-secondary btn-sm w-full sm:w-auto min-h-[42px] sm:min-h-0"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
               onClick={() => createMut.mutate()}
               disabled={!canSubmit || createMut.isPending}
-              className="btn-primary btn-sm flex items-center gap-1.5 shadow-sm"
+              className="btn-primary btn-sm w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 shadow-sm"
             >
-              <Send size={13} />
+              <Send size={13} aria-hidden="true" />
               <span>{createMut.isPending ? 'Sending…' : 'Send Request'}</span>
             </button>
           </div>
@@ -528,16 +551,16 @@ function RequestCard({
   const isAccepted = req.status === 'ACCEPTED'
 
   return (
-    <div className="card p-4 space-y-3">
-      <div className="flex items-start justify-between gap-3">
+    <div className="card p-3.5 sm:p-4 space-y-3 overflow-hidden">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
-            <span className="text-sm font-semibold text-white">{req.subject}</span>
+            <span className="text-sm font-semibold text-white break-words">{req.subject}</span>
             <span className="text-xs text-slate-500">·</span>
-            <span className="text-xs text-slate-300 font-medium">{req.topic}</span>
+            <span className="text-xs text-slate-300 font-medium break-words">{req.topic}</span>
             <StatusBadge status={req.status} />
           </div>
-          <p className="text-xs text-slate-400 mb-2 whitespace-pre-wrap">{req.message}</p>
+          <p className="text-xs text-slate-400 mb-2 whitespace-pre-wrap break-words">{req.message}</p>
 
           {/* Slot reference badge if timetable constrained */}
           {(req.day || req.period || req.sectionCode) && (
@@ -556,37 +579,42 @@ function RequestCard({
         </div>
 
         {/* Actions for Pending */}
-        <div className="flex flex-col gap-1.5 flex-shrink-0">
-          {!isRequester && req.status === 'PENDING' && (
-            <>
+        {((!isRequester && req.status === 'PENDING') || (isRequester && (['PENDING', 'OPEN'] as string[]).includes(req.status))) && (
+          <div className="flex flex-row sm:flex-col gap-2 sm:gap-1.5 flex-shrink-0 w-full sm:w-auto">
+            {!isRequester && req.status === 'PENDING' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onAccept(req._id)}
+                  className="btn-primary btn-xs px-3 min-h-[40px] sm:min-h-0 flex-1 sm:flex-none shadow-sm"
+                >
+                  Accept
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onReject(req._id)}
+                  className="btn-danger btn-xs px-3 min-h-[40px] sm:min-h-0 flex-1 sm:flex-none"
+                >
+                  Reject
+                </button>
+              </>
+            )}
+            {isRequester && (['PENDING', 'OPEN'] as string[]).includes(req.status) && (
               <button
-                onClick={() => onAccept(req._id)}
-                className="btn-primary btn-xs px-3 shadow-sm"
+                type="button"
+                onClick={() => onCancel(req._id)}
+                className="btn-secondary btn-xs px-3 min-h-[40px] sm:min-h-0 flex-1 sm:flex-none"
               >
-                Accept
+                Cancel
               </button>
-              <button
-                onClick={() => onReject(req._id)}
-                className="btn-danger btn-xs px-3"
-              >
-                Reject
-              </button>
-            </>
-          )}
-          {isRequester && (['PENDING', 'OPEN'] as string[]).includes(req.status) && (
-            <button
-              onClick={() => onCancel(req._id)}
-              className="btn-secondary btn-xs px-3"
-            >
-              Cancel
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Accepted Status: Both users see each other's profile, karma badge, and actions */}
       {isAccepted && other && (
-        <div className="pt-3 border-t border-border-subtle flex items-center justify-between gap-3 bg-surface-200/40 -mx-4 -mb-4 p-3 rounded-b-xl flex-wrap">
+        <div className="pt-3 border-t border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-200/40 -mx-3.5 sm:-mx-4 -mb-3.5 sm:-mb-4 p-3 rounded-b-xl">
           <button
             type="button"
             onClick={() => onViewProfile(other)}
@@ -594,7 +622,7 @@ function RequestCard({
             title="Click to view profile"
           >
             <div className="relative flex-shrink-0">
-              <div className="w-8 h-8 rounded-full bg-surface-300 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 group-hover:ring-2 group-hover:ring-cv-400 transition-all overflow-hidden">
+              <div className="w-8 h-8 rounded-full bg-surface-300 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 group-hover:ring-2 group-hover:ring-cv-400 transition-shadow overflow-hidden">
                 {other.profileImageUrl ? (
                   <img src={resolveAssetUrl(other.profileImageUrl)} alt={other.fullName} className="w-full h-full object-cover" />
                 ) : (
@@ -620,30 +648,33 @@ function RequestCard({
             </div>
           </button>
 
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto sm:ml-auto">
             {isRequester && (
               req.isResolved ? (
                 <span className="badge badge-success text-[10px] flex items-center gap-1">
-                  <CheckCircle size={11} /> Resolved
+                  <CheckCircle size={11} aria-hidden="true" /> Resolved
                 </span>
               ) : (
                 <button
+                  type="button"
                   onClick={() => onResolve && onResolve(req._id)}
-                  className="btn-secondary btn-xs flex items-center gap-1 text-amber-300 border-amber-500/30 hover:bg-amber-500/10"
+                  className="btn-secondary btn-xs min-h-[40px] sm:min-h-0 flex-1 sm:flex-none flex items-center justify-center gap-1 text-amber-300 border-amber-500/30 hover:bg-amber-500/10"
                   title="Mark as resolved and award +10 Karma points to your peer helper"
                 >
-                  <Star size={11} className="text-amber-400 fill-amber-400" />
-                  <span>Mark Resolved (+10 Karma)</span>
+                  <Star size={11} className="text-amber-400 fill-amber-400 flex-shrink-0" aria-hidden="true" />
+                  <span className="sm:hidden">Resolve (+10)</span>
+                  <span className="hidden sm:inline">Mark Resolved (+10 Karma)</span>
                 </button>
               )
             )}
 
             <button
+              type="button"
               onClick={() => onStartDirectChat(other._id || other.id)}
-              className="btn-primary btn-xs flex items-center gap-1.5 flex-shrink-0 shadow-sm"
+              className="btn-primary btn-xs min-h-[40px] sm:min-h-0 flex-1 sm:flex-none flex items-center justify-center gap-1.5 flex-shrink-0 shadow-sm"
               title="Message in personal chats"
             >
-              <MessageSquare size={12} />
+              <MessageSquare size={12} aria-hidden="true" />
               <span>Message</span>
             </button>
           </div>
@@ -658,10 +689,10 @@ export function AcademicHelpPage() {
   const { user } = useAuthStore()
   const { setAcademicHelpUnreadCount } = useNotificationStore()
   const queryClient = useQueryClient()
-  const navigate    = useNavigate()
-  const myId        = user?._id ?? user?.id
+  const navigate = useNavigate()
+  const myId = user?._id ?? user?.id
 
-  const [tab, setTab]         = useState<'incoming' | 'sent'>('incoming')
+  const [tab, setTab] = useState<'incoming' | 'sent'>('incoming')
   const [showNew, setShowNew] = useState(false)
   const [profileModalUser, setProfileModalUser] = useState<any | null>(null)
 
@@ -738,11 +769,12 @@ export function AcademicHelpPage() {
 
   // Start or open personal chat with classmate
   const startDirectChatMut = useMutation({
-    mutationFn: (targetUserId: string) => directChatsApi.getOrCreateChat(targetUserId),
-    onSuccess: () => {
+    mutationFn: (targetUserId: string) => directChatsApi.getOrCreateChat(targetUserId) as Promise<any>,
+    onSuccess: (chat: any) => {
       queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
       setProfileModalUser(null)
-      navigate('/personal-chats')
+      const chatId = chat?._id ?? chat?.id
+      navigate(chatId ? `/personal-chats?chat=${encodeURIComponent(String(chatId))}` : '/personal-chats')
     },
   })
 
@@ -755,32 +787,37 @@ export function AcademicHelpPage() {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="max-w-2xl mx-auto px-6 py-8">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-xl font-semibold text-white flex items-center gap-2">
-              <GraduationCap size={20} className="text-cv-400" /> Academic Help
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 sm:mb-6">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-semibold text-white flex items-center gap-2">
+              <GraduationCap size={20} className="text-cv-400 flex-shrink-0" aria-hidden="true" />
+              <span>Academic Help</span>
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               Request peer tutoring or help classmates with subjects
             </p>
           </div>
           <button
+            type="button"
             onClick={() => setShowNew(true)}
-            className="btn-primary btn-sm flex items-center gap-1.5 shadow-sm"
+            className="btn-primary btn-sm w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 shadow-sm flex-shrink-0"
           >
-            <Plus size={14} />
+            <Plus size={14} aria-hidden="true" />
             <span>New Request</span>
           </button>
         </div>
 
         {/* Tabs with notification badge on Incoming */}
-        <div className="flex gap-1 mb-5 bg-surface-200 p-1 rounded-xl">
+        <div className="flex gap-1 mb-5 bg-surface-200 p-1 rounded-xl" role="tablist" aria-label="Help request tabs">
           <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'incoming'}
             onClick={() => setTab('incoming')}
             className={clsx(
-              'flex-1 py-2 text-sm font-medium rounded-lg transition-all flex items-center justify-center gap-2',
+              'flex-1 py-2 min-h-[42px] sm:min-h-0 text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2',
               tab === 'incoming' ? 'bg-surface-100 text-white shadow' : 'text-slate-400 hover:text-slate-200'
             )}
           >
@@ -795,9 +832,12 @@ export function AcademicHelpPage() {
           </button>
 
           <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'sent'}
             onClick={() => setTab('sent')}
             className={clsx(
-              'flex-1 py-2 text-sm font-medium rounded-lg transition-all flex items-center justify-center gap-2',
+              'flex-1 py-2 min-h-[42px] sm:min-h-0 text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2',
               tab === 'sent' ? 'bg-surface-100 text-white shadow' : 'text-slate-400 hover:text-slate-200'
             )}
           >

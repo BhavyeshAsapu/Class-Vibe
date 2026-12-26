@@ -71,7 +71,7 @@ api.interceptors.response.use(
 
     const isAuthEndpoint =
       originalRequest.url?.includes('/auth/refresh') ||
-      originalRequest.url?.includes('/auth/login')   ||
+      originalRequest.url?.includes('/auth/login') ||
       originalRequest.url?.includes('/auth/register') ||
       originalRequest.url?.includes('/auth/logout')
 
@@ -142,7 +142,7 @@ export const authApi = {
 
   register: (data: {
     fullName: string
-    email:    string
+    email: string
     password: string
     organizationId: string
     year: number
@@ -230,11 +230,11 @@ export const classGroupsApi = {
 
   getMessages: (groupId: string, cursor?: string) =>
     api.get(`/class-groups/${groupId}/messages`, { params: { cursor } })
-       .then((r) => extractData(r)),
+      .then((r) => extractData(r)),
 
   sendMessage: (groupId: string, content: string) =>
     api.post(`/class-groups/${groupId}/messages`, { content })
-       .then((r) => extractData(r)),
+      .then((r) => extractData(r)),
 
   getMembers: (groupId: string) =>
     api.get(`/class-groups/${groupId}/members`).then((r) => extractData(r)),
@@ -267,12 +267,12 @@ export const academicHelpApi = {
     api.get('/academic-help').then((r) => extractData(r)),
 
   createRequest: (data: {
-    subject:     string
-    topic:       string
-    message:     string
+    subject: string
+    topic: string
+    message: string
     targetUserId?: string
-    day?:         string
-    period?:      number
+    day?: string
+    period?: number
     sectionCode?: string
   }) => api.post('/academic-help', data).then((r) => extractData(r)),
 
@@ -377,24 +377,12 @@ export const adminApi = {
   getNotificationHistory: () =>
     api.get('/admin/notifications/history').then((r) => extractData(r)),
 
-  // Space access management (global toggle + block/unblock per student)
+  // Space access management (global enable / disable for everyone)
   getSpaceSettings: () =>
     api.get('/admin/space/settings').then((r) => extractData(r)),
 
   toggleSpaceGlobal: (enabled: boolean) =>
     api.patch('/admin/space/toggle', { enabled }).then((r) => extractData(r)),
-
-  searchSpaceStudents: (q: string) =>
-    api.get('/admin/space/search-students', { params: { q } }).then((r) => extractData(r)),
-
-  getBlockedSpaceUsers: () =>
-    api.get('/admin/space/blocked').then((r) => extractData(r)),
-
-  blockSpaceUser: (userId: string) =>
-    api.post('/admin/space/block-user', { userId }).then((r) => extractData(r)),
-
-  unblockSpaceUser: (userId: string) =>
-    api.post('/admin/space/unblock-user', { userId }).then((r) => extractData(r)),
 }
 
 // ─── Space API ────────────────────────────────────────────────────────────────

@@ -7,7 +7,7 @@ export function AppLayout() {
   useSocket()
 
   return (
-    <div className="h-screen flex overflow-hidden bg-surface-0">
+    <div className="h-dvh flex overflow-hidden bg-surface-0">
       <Sidebar />
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Outlet />
