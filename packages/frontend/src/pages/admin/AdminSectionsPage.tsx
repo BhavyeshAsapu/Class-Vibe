@@ -33,8 +33,8 @@ function ConfirmDialog({
 export function AdminSectionsPage() {
   const queryClient = useQueryClient()
   const [selectedOrg, setSelectedOrg] = useState('')
-  const [newCode, setNewCode]   = useState('')
-  const [editId, setEditId]     = useState<string | null>(null)
+  const [newCode, setNewCode] = useState('')
+  const [editId, setEditId] = useState<string | null>(null)
   const [editCode, setEditCode] = useState('')
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
 
@@ -201,13 +201,14 @@ export function AdminSectionsPage() {
             </div>
           ) : (
             <div className="card overflow-hidden">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border-subtle bg-surface-200">
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500">Section Code</th>
-                    <th className="px-4 py-3 text-right text-xs font-medium text-slate-500">Actions</th>
-                  </tr>
-                </thead>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border-subtle bg-surface-200">
+                      <th className="px-4 py-3 text-left text-xs font-medium text-slate-500">Section Code</th>
+                      <th className="px-4 py-3 text-right text-xs font-medium text-slate-500">Actions</th>
+                    </tr>
+                  </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {sections.map((sec: any) => {
                     const isEditing = editId === sec._id
@@ -269,7 +270,8 @@ export function AdminSectionsPage() {
                     )
                   })}
                 </tbody>
-              </table>
+                </table>
+              </div>
             </div>
           )}
         </>

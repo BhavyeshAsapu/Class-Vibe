@@ -16,7 +16,7 @@ export function AdminSendNotificationsPage() {
 
   // Mode: Organization broadcast vs Specific Student
   const [targetMode, setTargetMode] = useState<TargetMode>('ORGANIZATIONS')
-  const [orgScope, setOrgScope]     = useState<'ALL' | 'SPECIFIC'>('ALL')
+  const [orgScope, setOrgScope] = useState<'ALL' | 'SPECIFIC'>('ALL')
   const [selectedOrgId, setSelectedOrgId] = useState('')
 
   // Student search
@@ -24,8 +24,8 @@ export function AdminSendNotificationsPage() {
   const [selectedStudent, setSelectedStudent] = useState<any | null>(null)
 
   // Notification form
-  const [title, setTitle]         = useState('')
-  const [body, setBody]           = useState('')
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
   const [isSecurity, setIsSecurity] = useState(false)
   const [successMsg, setSuccessMsg] = useState('')
 
@@ -49,8 +49,8 @@ export function AdminSendNotificationsPage() {
     targetMode === 'STUDENT'
       ? 'USER'
       : orgScope === 'ALL'
-      ? 'ALL_ORGANIZATIONS'
-      : 'ORGANIZATION'
+        ? 'ALL_ORGANIZATIONS'
+        : 'ORGANIZATION'
 
   const { data: countData, isLoading: countLoading } = useQuery({
     queryKey: ['admin-recipient-count', targetType, selectedOrgId, selectedStudent?._id],
@@ -159,7 +159,7 @@ export function AdminSendNotificationsPage() {
                   setSearchQuery('')
                 }}
                 className={clsx(
-                  'p-3.5 rounded-xl border text-left flex items-start gap-3 transition-all',
+                  'p-3.5 rounded-xl border text-left flex items-start gap-3 transition-colors',
                   targetMode === 'ORGANIZATIONS'
                     ? 'border-cv-500 bg-cv-950/40 text-white shadow-sm ring-1 ring-cv-500/50'
                     : 'border-border-subtle bg-surface-200/50 text-slate-400 hover:text-slate-200 hover:bg-surface-200'
@@ -181,7 +181,7 @@ export function AdminSendNotificationsPage() {
                 type="button"
                 onClick={() => setTargetMode('STUDENT')}
                 className={clsx(
-                  'p-3.5 rounded-xl border text-left flex items-start gap-3 transition-all',
+                  'p-3.5 rounded-xl border text-left flex items-start gap-3 transition-colors',
                   targetMode === 'STUDENT'
                     ? 'border-cv-500 bg-cv-950/40 text-white shadow-sm ring-1 ring-cv-500/50'
                     : 'border-border-subtle bg-surface-200/50 text-slate-400 hover:text-slate-200 hover:bg-surface-200'
@@ -449,7 +449,7 @@ export function AdminSendNotificationsPage() {
             </div>
 
             <div className={clsx(
-              'p-3.5 rounded-xl border transition-all text-left',
+              'p-3.5 rounded-xl border transition-colors text-left',
               isSecurity
                 ? 'bg-amber-950/20 border-amber-500/30'
                 : 'bg-surface-200 border-border-subtle'

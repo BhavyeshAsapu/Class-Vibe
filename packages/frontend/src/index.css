@@ -18,10 +18,23 @@
     scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   }
 
-  *::-webkit-scrollbar { width: var(--scrollbar-width); height: var(--scrollbar-width); }
-  *::-webkit-scrollbar-track { background: var(--scrollbar-track); }
-  *::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 999px; }
-  *::-webkit-scrollbar-thumb:hover { background: #4f4f6a; }
+  *::-webkit-scrollbar {
+    width: var(--scrollbar-width);
+    height: var(--scrollbar-width);
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #4f4f6a;
+  }
 
   html {
     @apply scroll-smooth;
@@ -34,7 +47,10 @@
 
   /* Reduce motion */
   @media (prefers-reduced-motion: reduce) {
-    *, ::before, ::after {
+
+    *,
+    ::before,
+    ::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
@@ -48,12 +64,10 @@
 }
 
 @layer components {
+
   /* ── Buttons ────────────────────────────────────────────── */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium
-           transition-all duration-150 focus-visible:outline-none focus-visible:ring-2
-           focus-visible:ring-cv-500 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-0
-           disabled:opacity-50 disabled:cursor-not-allowed select-none;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-0 disabled:opacity-50 disabled:cursor-not-allowed select-none;
   }
 
   .btn-primary {
@@ -82,11 +96,7 @@
 
   /* ── Inputs ─────────────────────────────────────────────── */
   .input {
-    @apply w-full rounded-lg bg-surface-200 border border-border-default px-3 py-2 text-sm
-           text-slate-100 placeholder:text-slate-500
-           focus:outline-none focus:ring-2 focus:ring-cv-500 focus:border-transparent
-           disabled:opacity-50 disabled:cursor-not-allowed
-           transition-all duration-150;
+    @apply w-full rounded-lg bg-surface-200 border border-border-default px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-cv-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150;
   }
 
   .input-error {
@@ -107,7 +117,7 @@
   }
 
   .card-hover {
-    @apply card hover:border-border-default hover:bg-surface-200 transition-all duration-150 cursor-pointer;
+    @apply card hover:border-border-default hover:bg-surface-200 transition-colors duration-150 cursor-pointer;
   }
 
   /* ── Chat UI ─────────────────────────────────────────────  */
@@ -121,8 +131,7 @@
 
   /* ── Sidebar Nav ─────────────────────────────────────────── */
   .nav-item {
-    @apply flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 border border-transparent
-           hover:text-slate-100 hover:bg-surface-200 transition-colors duration-100 ease-out cursor-pointer;
+    @apply flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 border border-transparent hover:text-slate-100 hover:bg-surface-200 transition-colors duration-100 ease-out cursor-pointer;
   }
 
   .nav-item-active {
@@ -134,11 +143,25 @@
     @apply inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-medium;
   }
 
-  .badge-primary { @apply badge bg-cv-900 text-cv-300; }
-  .badge-success { @apply badge bg-green-900/60 text-green-400; }
-  .badge-warning { @apply badge bg-amber-900/60 text-amber-400; }
-  .badge-danger  { @apply badge bg-red-900/60 text-red-400; }
-  .badge-muted   { @apply badge bg-surface-400 text-slate-400; }
+  .badge-primary {
+    @apply badge bg-cv-900 text-cv-300;
+  }
+
+  .badge-success {
+    @apply badge bg-green-900/60 text-green-400;
+  }
+
+  .badge-warning {
+    @apply badge bg-amber-900/60 text-amber-400;
+  }
+
+  .badge-danger {
+    @apply badge bg-red-900/60 text-red-400;
+  }
+
+  .badge-muted {
+    @apply badge bg-surface-400 text-slate-400;
+  }
 
   /* ── Online dot ──────────────────────────────────────────── */
   .online-dot {
@@ -159,10 +182,21 @@
     @apply flex items-start gap-3 rounded-lg px-4 py-3 text-sm border;
   }
 
-  .alert-error   { @apply alert bg-red-950 border-red-900 text-red-300; }
-  .alert-success { @apply alert bg-green-950 border-green-900 text-green-300; }
-  .alert-warning { @apply alert bg-amber-950 border-amber-900 text-amber-300; }
-  .alert-info    { @apply alert bg-cv-950 border-cv-900 text-cv-300; }
+  .alert-error {
+    @apply alert bg-red-950 border-red-900 text-red-300;
+  }
+
+  .alert-success {
+    @apply alert bg-green-950 border-green-900 text-green-300;
+  }
+
+  .alert-warning {
+    @apply alert bg-amber-950 border-amber-900 text-amber-300;
+  }
+
+  .alert-info {
+    @apply alert bg-cv-950 border-cv-900 text-cv-300;
+  }
 
   /* ── Skeleton loader ─────────────────────────────────────── */
   .skeleton {
@@ -176,9 +210,18 @@
 }
 
 @layer utilities {
-  .text-balance { text-wrap: balance; }
-  .scrollbar-none { scrollbar-width: none; }
-  .scrollbar-none::-webkit-scrollbar { display: none; }
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
   .truncate-2 {
     display: -webkit-box;
     -webkit-line-clamp: 2;

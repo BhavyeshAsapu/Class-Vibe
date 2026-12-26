@@ -118,18 +118,19 @@ export function AdminUsersPage() {
         ) : !users.length ? (
           <div className="p-10 text-center text-sm text-slate-500">No users found</div>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border-subtle bg-surface-200">
-                {['Name', 'Email', 'Organization', 'Year', 'Role', 'Status', 'Actions'].map((h) => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-medium text-slate-500">{h}</th>
-                ))}
-              </tr>
-            </thead>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-[680px]">
+              <thead>
+                <tr className="border-b border-border-subtle bg-surface-200">
+                  {['Name', 'Email', 'Organization', 'Year', 'Role', 'Status', 'Actions'].map((h) => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-medium text-slate-500">{h}</th>
+                  ))}
+                </tr>
+              </thead>
             <tbody className="divide-y divide-border-subtle">
               {users.map((u: any) => {
                 const isAdmin = u.role === 'ADMIN'
-                const isSelf  = u._id === adminUser?._id || u.id === adminUser?._id
+                const isSelf = u._id === adminUser?._id || u.id === adminUser?._id
                 const blocked = u.accountStatus === 'SUSPENDED' || u.accountStatus === 'BLOCKED'
                 return (
                   <tr key={u._id || u.id} className="hover:bg-surface-200 transition-colors">
@@ -186,7 +187,8 @@ export function AdminUsersPage() {
                 )
               })}
             </tbody>
-          </table>
+            </table>
+          </div>
         )}
       </div>
 

@@ -107,7 +107,7 @@ export function ClassGroupsPage() {
 
   const markGroupAsRead = useCallback((group: ClassGroup) => {
     if (group.unreadCount && group.unreadCount > 0) {
-      classGroupsApi.markAsRead(group._id).catch(() => {})
+      classGroupsApi.markAsRead(group._id).catch(() => { })
       queryClient.setQueryData(['class-groups'], (old: ClassGroup[] | undefined) => {
         if (!old) return old
         return old.map((g) => (g._id === group._id ? { ...g, unreadCount: 0 } : g))
@@ -122,7 +122,7 @@ export function ClassGroupsPage() {
     }
   }, [urlGroupId])
 
-  // Mark active group as read when opened (and remember desktop fallback selection)
+  // Mark active group as read when opened or when new unread messages arrive while viewing it
   useEffect(() => {
     if (!activeGroup) {
       lastMarkedIdRef.current = null
@@ -131,8 +131,9 @@ export function ClassGroupsPage() {
     if (!isMobile && !desktopGroupId) {
       setDesktopGroupId(activeGroup._id)
     }
-    if (lastMarkedIdRef.current !== activeGroup._id) {
-      lastMarkedIdRef.current = activeGroup._id
+    const readKey = `${activeGroup._id}:${activeGroup.unreadCount || 0}`
+    if (lastMarkedIdRef.current !== readKey) {
+      lastMarkedIdRef.current = readKey
       markGroupAsRead(activeGroup)
     }
   }, [activeGroup, isMobile, desktopGroupId, markGroupAsRead])
@@ -189,14 +190,15 @@ export function ClassGroupsPage() {
     }
   }
 
-  // Start a personal direct chat (opens Personal Chats page)
+  // Start a personal direct chat (opens Personal Chats page directly to that chat)
   const startDirectChatMut = useMutation({
-    mutationFn: (targetUserId: string) => directChatsApi.getOrCreateChat(targetUserId),
-    onSuccess: () => {
+    mutationFn: (targetUserId: string) => directChatsApi.getOrCreateChat(targetUserId) as Promise<any>,
+    onSuccess: (chat: any) => {
       queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
       setProfileModalUser(null)
       setShowMembersGroup(null)
-      navigate('/personal-chats')
+      const chatId = chat?._id ?? chat?.id
+      navigate(chatId ? `/personal-chats?chat=${encodeURIComponent(String(chatId))}` : '/personal-chats')
     },
   })
 
@@ -370,15 +372,23 @@ function GroupChatPanel({
   const queryClient = useQueryClient()
   const [content, setContent] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
+  const messagesContainerRef = useRef<HTMLDivElement>(null)
+  const isNearBottomRef = useRef(true)
+  const didInitialScrollRef = useRef(false)
+  const prevMsgCountRef = useRef(0)
   const { socket } = useSocket()
 
-  // Join real-time group socket room
+  // Join real-time group socket room (and rejoin after reconnect)
   useEffect(() => {
-    if (socket && group?._id) {
+    if (!socket || !group?._id) return
+    const joinGroup = () => {
       socket.emit('group:join', { groupId: group._id })
-      return () => {
-        socket.emit('group:leave', { groupId: group._id })
-      }
+    }
+    joinGroup()
+    socket.on('connect', joinGroup)
+    return () => {
+      socket.off('connect', joinGroup)
+      socket.emit('group:leave', { groupId: group._id })
     }
   }, [socket, group?._id])
 
@@ -391,21 +401,47 @@ function GroupChatPanel({
   const sendMut = useMutation({
     mutationFn: () => classGroupsApi.sendMessage(group._id, content.trim()),
     onSuccess: () => {
+      isNearBottomRef.current = true
       queryClient.invalidateQueries({ queryKey: ['group-messages', group._id] })
       setContent('')
     },
   })
 
+  const msgList = Array.isArray(messages) ? messages : []
+
+  const handleMessagesScroll = () => {
+    const el = messagesContainerRef.current
+    if (!el) return
+    isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+  }
+
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+    const len = msgList.length
+    if (len === 0) return
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (!didInitialScrollRef.current) {
+      didInitialScrollRef.current = true
+      prevMsgCountRef.current = len
+      bottomRef.current?.scrollIntoView({ behavior: 'auto' })
+      return
+    }
+
+    if (len > prevMsgCountRef.current && isNearBottomRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' })
+    }
+    prevMsgCountRef.current = len
+  }, [msgList.length])
 
   const handleSend = () => {
     if (!content.trim() || sendMut.isPending) return
     sendMut.mutate()
   }
 
-  const msgList = Array.isArray(messages) ? messages : []
   const myId = user?._id ?? user?.id
 
   return (
@@ -454,7 +490,11 @@ function GroupChatPanel({
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3">
+      <div
+        ref={messagesContainerRef}
+        onScroll={handleMessagesScroll}
+        className="flex-1 overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3"
+      >
         {isLoading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-3/4" />)}
@@ -478,7 +518,7 @@ function GroupChatPanel({
                     type="button"
                     onClick={() => sender && onOpenProfile(sender)}
                     title={`View profile of ${sender?.fullName || 'student'}`}
-                    className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center flex-shrink-0 text-xs font-bold text-cv-300 mt-0.5 hover:ring-2 hover:ring-cv-400 transition-all cursor-pointer relative overflow-hidden"
+                    className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center flex-shrink-0 text-xs font-bold text-cv-300 mt-0.5 hover:ring-2 hover:ring-cv-400 transition-shadow cursor-pointer relative overflow-hidden"
                   >
                     {sender?.profileImageUrl ? (
                       <img src={resolveAssetUrl(sender.profileImageUrl)} alt={sender.fullName} className="w-full h-full object-cover" />
@@ -699,7 +739,7 @@ function GroupMembersModal({
                     className="flex items-center gap-3 text-left min-w-0 flex-1 group"
                   >
                     <div className="relative flex-shrink-0">
-                      <div className="w-9 h-9 rounded-full bg-surface-200 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 group-hover:ring-2 group-hover:ring-cv-400 transition-all overflow-hidden">
+                      <div className="w-9 h-9 rounded-full bg-surface-200 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 group-hover:ring-2 group-hover:ring-cv-400 transition-shadow overflow-hidden">
                         {m.profileImageUrl ? (
                           <img src={resolveAssetUrl(m.profileImageUrl)} alt={m.fullName} className="w-full h-full object-cover" />
                         ) : (

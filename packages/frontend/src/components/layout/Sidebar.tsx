@@ -1,10 +1,12 @@
+import { useEffect, useRef } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Users, GraduationCap,
   Bell, User, Settings, LogOut, ChevronLeft, ChevronRight,
-  BookOpen, MessageCircle, Send, Compass,
+  BookOpen, MessageCircle, Send, Compass, X,
 } from 'lucide-react'
 import { useAuthStore, useUIStore, useNotificationStore } from '@/store'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import { authApi, resolveAssetUrl } from '@/api'
 import { UserRole } from '@/types'
 import { clsx } from 'clsx'
@@ -51,15 +53,17 @@ interface NavItemProps {
   badge?: boolean
   collapsed: boolean
   unreadCount?: number
+  onNavigate?: () => void
 }
 
-function NavItem({ to, icon: Icon, label, badge, collapsed, unreadCount }: NavItemProps) {
+function NavItem({ to, icon: Icon, label, badge, collapsed, unreadCount, onNavigate }: NavItemProps) {
   const hasUnread = badge && typeof unreadCount === 'number' && unreadCount > 0
 
   return (
     <NavLink
       to={to}
       end={to !== '/profile'}
+      onClick={onNavigate}
       className={({ isActive }) =>
         clsx(
           'flex items-center rounded-lg px-2.5 py-2.5 text-sm font-medium border select-none group relative',
@@ -102,11 +106,57 @@ function NavItem({ to, icon: Icon, label, badge, collapsed, unreadCount }: NavIt
   )
 }
 
-export function Sidebar() {
+export function Sidebar({ menuButtonRef }: { menuButtonRef?: React.RefObject<HTMLButtonElement> } = {}) {
   const { user, logout } = useAuthStore()
-  const { sidebarCollapsed, toggleSidebar } = useUIStore()
+  const { sidebarCollapsed, toggleSidebar, mobileMenuOpen, setMobileMenuOpen } = useUIStore()
   const { unreadCount, groupUnreadCount, directUnreadCount, academicHelpUnreadCount } = useNotificationStore()
+  const isMobile = useIsMobile()
   const navigate = useNavigate()
+  const closeBtnRef = useRef<HTMLButtonElement>(null)
+  const prevMobileOpenRef = useRef(false)
+
+  const effectiveCollapsed = isMobile ? false : sidebarCollapsed
+  const isDrawerOpen = isMobile && mobileMenuOpen
+  const isDrawerHidden = isMobile && !mobileMenuOpen
+
+  useEffect(() => {
+    if (!isMobile && mobileMenuOpen) {
+      setMobileMenuOpen(false)
+    }
+  }, [isMobile, mobileMenuOpen, setMobileMenuOpen])
+
+  useEffect(() => {
+    if (!isDrawerOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [isDrawerOpen, setMobileMenuOpen])
+
+  useEffect(() => {
+    const wasOpen = prevMobileOpenRef.current
+    prevMobileOpenRef.current = isDrawerOpen
+    if (!isMobile) return
+
+    if (!wasOpen && isDrawerOpen) {
+      const id = requestAnimationFrame(() => {
+        closeBtnRef.current?.focus({ preventScroll: true })
+      })
+      return () => cancelAnimationFrame(id)
+    }
+
+    if (wasOpen && !isDrawerOpen) {
+      const id = requestAnimationFrame(() => {
+        menuButtonRef?.current?.focus({ preventScroll: true })
+      })
+      return () => cancelAnimationFrame(id)
+    }
+  }, [isDrawerOpen, isMobile, menuButtonRef])
+
+  const closeMobileMenu = () => {
+    if (isMobile) setMobileMenuOpen(false)
+  }
 
   const isAdmin = user?.role === UserRole.ADMIN
   const hasSpaceAccess = Boolean((user as any)?.hasSpaceAccess)
@@ -127,6 +177,7 @@ export function Sidebar() {
   const org = typeof user?.organization === 'object' ? user?.organization : null
 
   const handleLogout = async () => {
+    setMobileMenuOpen(false)
     try { await authApi.logout() } finally {
       logout()
       navigate('/login', { replace: true })
@@ -134,146 +185,177 @@ export function Sidebar() {
   }
 
   return (
-    <aside
-      className={clsx(
-        'flex flex-col bg-surface-100 border-r border-border-subtle transition-[width] duration-200',
-        sidebarCollapsed ? 'w-[64px]' : 'w-[260px]'
+    <>
+      {isDrawerOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 md:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
       )}
-    >
-      {/* ── Header ── */}
-      <div className="flex items-center justify-between px-4 py-4 border-b border-border-subtle min-h-[60px]">
-        {!sidebarCollapsed && (
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-cv-600 flex-shrink-0 flex items-center justify-center">
-              <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 text-white">
-                <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+
+      <aside
+        id="app-sidebar"
+        role={isMobile ? 'dialog' : undefined}
+        aria-modal={isDrawerOpen ? true : undefined}
+        aria-label={isMobile ? 'Navigation menu' : undefined}
+        {...(isDrawerHidden ? ({ inert: '' } as any) : {})}
+        className={clsx(
+          'flex flex-col bg-surface-100 border-r border-border-subtle flex-shrink-0',
+          'fixed inset-y-0 left-0 z-50 h-dvh w-[min(17.5rem,82dvw)] transition-transform duration-200 ease-out',
+          isDrawerOpen ? 'translate-x-0 visible' : '-translate-x-full invisible',
+          'md:static md:z-auto md:h-auto md:visible md:translate-x-0 md:transition-[width] md:duration-200',
+          effectiveCollapsed ? 'md:w-[64px]' : 'md:w-[260px]'
+        )}
+      >
+        {/* ── Header ── */}
+        <div className="flex items-center justify-between px-4 py-4 border-b border-border-subtle min-h-[60px]">
+          {!effectiveCollapsed && (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-cv-600 flex-shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 text-white" aria-hidden="true">
+                  <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="M2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+              <span className="text-sm font-semibold text-white truncate">ClassVibe</span>
             </div>
-            <span className="text-sm font-semibold text-white truncate">ClassVibe</span>
+          )}
+          <button
+            ref={closeBtnRef}
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="md:hidden inline-flex items-center justify-center w-10 h-10 -mr-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-200 transition-colors ml-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset"
+            aria-label="Close navigation menu"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            className="hidden md:inline-flex btn-icon text-slate-500 hover:text-slate-300 ml-auto"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {sidebarCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+          </button>
+        </div>
+
+        {/* ── Org / Admin badge ── */}
+        {!effectiveCollapsed && (
+          <div className="px-4 py-2.5 border-b border-border-subtle">
+            {isAdmin ? (
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" />
+                <span className="text-xs font-medium text-amber-400 truncate">Administrator</span>
+              </div>
+            ) : org ? (
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-green-400 flex-shrink-0" />
+                <span className="text-xs font-medium text-slate-400 truncate">{org.name}</span>
+              </div>
+            ) : null}
           </div>
         )}
-        <button
-          onClick={toggleSidebar}
-          className="btn-icon text-slate-500 hover:text-slate-300 ml-auto"
-          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          {sidebarCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-        </button>
-      </div>
 
-      {/* ── Org / Admin badge ── */}
-      {!sidebarCollapsed && (
-        <div className="px-4 py-2.5 border-b border-border-subtle">
-          {isAdmin ? (
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" />
-              <span className="text-xs font-medium text-amber-400 truncate">Administrator</span>
-            </div>
-          ) : org ? (
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-green-400 flex-shrink-0" />
-              <span className="text-xs font-medium text-slate-400 truncate">{org.name}</span>
-            </div>
-          ) : null}
-        </div>
-      )}
+        {/* ── Navigation ── */}
+        <nav className="flex-1 px-2 py-3 overflow-y-auto scrollbar-none" role="navigation" aria-label="Main navigation">
+          <div className="space-y-0.5">
+            {navItems.map(({ to, icon, label, badge, badgeKey }) => (
+              <NavItem
+                key={to}
+                to={to}
+                icon={icon}
+                label={label}
+                badge={badge}
+                collapsed={effectiveCollapsed}
+                unreadCount={getUnreadCount(badgeKey)}
+                onNavigate={closeMobileMenu}
+              />
+            ))}
+          </div>
+        </nav>
 
-      {/* ── Navigation ── */}
-      <nav className="flex-1 px-2 py-3 overflow-y-auto scrollbar-none" role="navigation" aria-label="Main navigation">
-        <div className="space-y-0.5">
-          {navItems.map(({ to, icon, label, badge, badgeKey }) => (
-            <NavItem
-              key={to}
-              to={to}
-              icon={icon}
-              label={label}
-              badge={badge}
-              collapsed={sidebarCollapsed}
-              unreadCount={getUnreadCount(badgeKey)}
-            />
-          ))}
-        </div>
-      </nav>
-
-      {/* ── User footer ── */}
-      <div className="px-2 pb-3 pt-2 border-t border-border-subtle space-y-1">
-        {user && (
-          isAdmin ? (
-            <div
-              className={clsx(
-                'flex items-center rounded-lg p-1.5 border border-transparent',
-                sidebarCollapsed ? 'justify-center' : 'gap-2.5'
-              )}
-              title={user.fullName}
-            >
-              <div className="relative flex-shrink-0">
-                <div className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center text-xs font-semibold text-white overflow-hidden border border-border-default">
-                  {user.profileImageUrl ? (
-                    <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
-                  ) : (
-                    user.fullName?.charAt(0).toUpperCase() || 'U'
-                  )}
+        {/* ── User footer ── */}
+        <div className="px-2 pb-3 pt-2 border-t border-border-subtle space-y-1">
+          {user && (
+            isAdmin ? (
+              <div
+                className={clsx(
+                  'flex items-center rounded-lg p-1.5 border border-transparent',
+                  effectiveCollapsed ? 'justify-center' : 'gap-2.5'
+                )}
+                title={user.fullName}
+              >
+                <div className="relative flex-shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center text-xs font-semibold text-white overflow-hidden border border-border-default">
+                    {user.profileImageUrl ? (
+                      <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
+                    ) : (
+                      user.fullName?.charAt(0).toUpperCase() || 'U'
+                    )}
+                  </div>
                 </div>
+                {!effectiveCollapsed && (
+                  <div className="flex-1 min-w-0 text-left">
+                    <p className="text-xs font-medium text-slate-200 truncate">
+                      {user.fullName}
+                    </p>
+                    <p className="text-[10px] text-slate-500 truncate">
+                      Administrator
+                    </p>
+                  </div>
+                )}
               </div>
-              {!sidebarCollapsed && (
-                <div className="flex-1 min-w-0 text-left">
-                  <p className="text-xs font-medium text-slate-200 truncate">
-                    {user.fullName}
-                  </p>
-                  <p className="text-[10px] text-slate-500 truncate">
-                    Administrator
-                  </p>
+            ) : (
+              <NavLink
+                to="/profile"
+                onClick={closeMobileMenu}
+                className={clsx(
+                  'flex items-center rounded-lg p-1.5 border border-transparent transition-colors duration-100 hover:bg-surface-200/60 group',
+                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset',
+                  effectiveCollapsed ? 'justify-center' : 'gap-2.5'
+                )}
+                title={user.fullName}
+              >
+                <div className="relative flex-shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center text-xs font-semibold text-white overflow-hidden border border-border-default">
+                    {user.profileImageUrl ? (
+                      <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
+                    ) : (
+                      user.fullName?.charAt(0).toUpperCase() || 'U'
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          ) : (
-            <NavLink
-              to="/profile"
-              className={clsx(
-                'flex items-center rounded-lg p-1.5 border border-transparent transition-colors duration-100 hover:bg-surface-200/60 group',
-                'focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset',
-                sidebarCollapsed ? 'justify-center' : 'gap-2.5'
-              )}
-              title={user.fullName}
-            >
-              <div className="relative flex-shrink-0">
-                <div className="w-8 h-8 rounded-full bg-cv-800 flex items-center justify-center text-xs font-semibold text-white overflow-hidden border border-border-default">
-                  {user.profileImageUrl ? (
-                    <img src={resolveAssetUrl(user.profileImageUrl)} alt={user.fullName} className="w-full h-full object-cover" />
-                  ) : (
-                    user.fullName?.charAt(0).toUpperCase() || 'U'
-                  )}
-                </div>
-              </div>
-              {!sidebarCollapsed && (
-                <div className="flex-1 min-w-0 text-left">
-                  <p className="text-xs font-medium text-slate-200 group-hover:text-cv-300 truncate">
-                    {user.fullName}
-                  </p>
-                  <p className="text-[10px] text-slate-500 truncate">
-                    {user.year ? `Year ${user.year}` : user.email}
-                  </p>
-                </div>
-              )}
-            </NavLink>
-          )
-        )}
-
-        <button
-          onClick={handleLogout}
-          className={clsx(
-            'flex items-center w-full rounded-lg px-2.5 py-2.5 text-sm font-medium text-slate-400 border border-transparent select-none',
-            'hover:text-red-400 hover:bg-red-500/10 transition-colors duration-100',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-inset',
-            sidebarCollapsed ? 'justify-center' : 'gap-3'
+                {!effectiveCollapsed && (
+                  <div className="flex-1 min-w-0 text-left">
+                    <p className="text-xs font-medium text-slate-200 group-hover:text-cv-300 truncate">
+                      {user.fullName}
+                    </p>
+                    <p className="text-[10px] text-slate-500 truncate">
+                      {user.year ? `Year ${user.year}` : user.email}
+                    </p>
+                  </div>
+                )}
+              </NavLink>
+            )
           )}
-          aria-label="Sign out"
-        >
-          <LogOut size={18} />
-          {!sidebarCollapsed && <span>Sign Out</span>}
-        </button>
-      </div>
-    </aside>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className={clsx(
+              'flex items-center w-full rounded-lg px-2.5 py-2.5 text-sm font-medium text-slate-400 border border-transparent select-none',
+              'hover:text-red-400 hover:bg-red-500/10 transition-colors duration-100',
+              'focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-inset',
+              effectiveCollapsed ? 'justify-center' : 'gap-3'
+            )}
+            aria-label="Sign out"
+          >
+            <LogOut size={18} aria-hidden="true" />
+            {!effectiveCollapsed && <span>Sign Out</span>}
+          </button>
+        </div>
+      </aside>
+    </>
   )
 }

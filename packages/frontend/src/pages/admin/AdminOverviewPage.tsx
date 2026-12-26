@@ -135,13 +135,14 @@ export function AdminOverviewPage() {
                 <p className="text-sm text-slate-500">No organizations yet</p>
               </div>
             ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border-subtle bg-surface-200">
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-400">Organization</th>
-                    <th className="px-4 py-3 text-right text-xs font-medium text-slate-400">Members</th>
-                  </tr>
-                </thead>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border-subtle bg-surface-200">
+                      <th className="px-4 py-3 text-left text-xs font-medium text-slate-400">Organization</th>
+                      <th className="px-4 py-3 text-right text-xs font-medium text-slate-400">Members</th>
+                    </tr>
+                  </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {data.usersByOrg.map((row) => {
                     const id = row.organizationId || row.orgId || 'unassigned'
@@ -159,7 +160,8 @@ export function AdminOverviewPage() {
                     )
                   })}
                 </tbody>
-              </table>
+                </table>
+              </div>
             )}
           </div>
         </div>

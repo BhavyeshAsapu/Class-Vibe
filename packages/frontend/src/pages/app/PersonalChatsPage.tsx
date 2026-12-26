@@ -66,7 +66,7 @@ export function PersonalChatsPage() {
 
   const markChatAsRead = useCallback((chat: DirectChat) => {
     if (chat.unreadCount && chat.unreadCount > 0) {
-      directChatsApi.markAsRead(chat._id).catch(() => {})
+      directChatsApi.markAsRead(chat._id).catch(() => { })
       queryClient.setQueryData(['direct-chats'], (old: DirectChat[] | undefined) => {
         if (!old) return old
         return old.map((c) => (c._id === chat._id ? { ...c, unreadCount: 0 } : c))
@@ -81,7 +81,7 @@ export function PersonalChatsPage() {
     }
   }, [urlChatId])
 
-  // Mark active chat as read when opened (and remember desktop fallback selection)
+  // Mark active chat as read when opened or when new unread messages arrive while viewing it
   useEffect(() => {
     if (!activeChat) {
       lastMarkedIdRef.current = null
@@ -90,8 +90,9 @@ export function PersonalChatsPage() {
     if (!isMobile && !desktopChatId) {
       setDesktopChatId(activeChat._id)
     }
-    if (lastMarkedIdRef.current !== activeChat._id) {
-      lastMarkedIdRef.current = activeChat._id
+    const readKey = `${activeChat._id}:${activeChat.unreadCount || 0}`
+    if (lastMarkedIdRef.current !== readKey) {
+      lastMarkedIdRef.current = readKey
       markChatAsRead(activeChat)
     }
   }, [activeChat, isMobile, desktopChatId, markChatAsRead])
@@ -302,6 +303,10 @@ function ChatPanel({
 
   const [content, setContent] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
+  const messagesContainerRef = useRef<HTMLDivElement>(null)
+  const isNearBottomRef = useRef(true)
+  const didInitialScrollRef = useRef(false)
+  const prevMsgCountRef = useRef(0)
   const { socket } = useSocket()
   const [isOtherTyping, setIsOtherTyping] = useState(false)
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -352,6 +357,7 @@ function ChatPanel({
   const sendMut = useMutation({
     mutationFn: () => directChatsApi.sendMessage(chat._id, content.trim()),
     onSuccess: () => {
+      isNearBottomRef.current = true
       queryClient.invalidateQueries({ queryKey: ['direct-messages', chat._id] })
       queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
       setContent('')
@@ -361,16 +367,40 @@ function ChatPanel({
     },
   })
 
+  const msgList = Array.isArray(messages) ? messages : []
+
+  const handleMessagesScroll = () => {
+    const el = messagesContainerRef.current
+    if (!el) return
+    isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+  }
+
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+    const len = msgList.length
+    if (len === 0) return
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (!didInitialScrollRef.current) {
+      didInitialScrollRef.current = true
+      prevMsgCountRef.current = len
+      bottomRef.current?.scrollIntoView({ behavior: 'auto' })
+      return
+    }
+
+    if (len > prevMsgCountRef.current && isNearBottomRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' })
+    }
+    prevMsgCountRef.current = len
+  }, [msgList.length])
 
   const handleSend = () => {
     if (!content.trim() || sendMut.isPending) return
     sendMut.mutate()
   }
-
-  const msgList = Array.isArray(messages) ? messages : []
 
   return (
     <>
@@ -427,7 +457,11 @@ function ChatPanel({
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3">
+      <div
+        ref={messagesContainerRef}
+        onScroll={handleMessagesScroll}
+        className="flex-1 overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3"
+      >
         {isLoading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-3/4" />)}

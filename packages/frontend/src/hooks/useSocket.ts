@@ -4,7 +4,7 @@
  * The old Socket.IO chat system has been replaced with ClassGroup HTTP messaging.
  * This hook only handles presence (online/offline) and notification push events.
  */
-import { useEffect, useCallback } from 'react'
+import { useEffect, useCallback, useState } from 'react'
 import { io, Socket } from 'socket.io-client'
 import { useAuthStore, useNotificationStore } from '@/store'
 import { academicHelpApi, getAccessToken, SOCKET_URL } from '@/api'
@@ -13,6 +13,11 @@ import { useQueryClient, QueryClient } from '@tanstack/react-query'
 let globalSocket: Socket | null = null
 let connectedUserId: string | null = null
 let listenersAttached = false
+const socketSubscribers = new Set<() => void>()
+
+function notifySocketChange() {
+  socketSubscribers.forEach((fn) => fn())
+}
 
 function syncHelpUnreadCount() {
   const user = useAuthStore.getState().user
@@ -48,10 +53,12 @@ function setupSocketListeners(socket: Socket, queryClient: QueryClient) {
 
   socket.on('connect', () => {
     console.debug('[Socket] Connected:', socket.id)
+    notifySocketChange()
   })
 
   socket.on('disconnect', (reason) => {
     console.debug('[Socket] Disconnected:', reason)
+    notifySocketChange()
   })
 
   socket.on('connect_error', (err) => {
@@ -116,6 +123,20 @@ export function useSocket() {
   const { isAuthenticated, user } = useAuthStore()
   const queryClient = useQueryClient()
   const userId = user?.id || user?._id
+  const [socket, setSocket] = useState<Socket | null>(() => globalSocket)
+  const [isConnected, setIsConnected] = useState<boolean>(() => globalSocket?.connected ?? false)
+
+  useEffect(() => {
+    const sync = () => {
+      setSocket(globalSocket)
+      setIsConnected(globalSocket?.connected ?? false)
+    }
+    socketSubscribers.add(sync)
+    sync()
+    return () => {
+      socketSubscribers.delete(sync)
+    }
+  }, [])
 
   useEffect(() => {
     if (!isAuthenticated || !userId) {
@@ -124,6 +145,7 @@ export function useSocket() {
         globalSocket = null
         connectedUserId = null
         listenersAttached = false
+        notifySocketChange()
       }
       return
     }
@@ -148,6 +170,7 @@ export function useSocket() {
       })
       connectedUserId = userId
       setupSocketListeners(globalSocket, queryClient)
+      notifySocketChange()
     }
   }, [isAuthenticated, userId, queryClient])
 
@@ -156,11 +179,12 @@ export function useSocket() {
     globalSocket = null
     connectedUserId = null
     listenersAttached = false
+    notifySocketChange()
   }, [])
 
   return {
-    socket: globalSocket,
-    isConnected: globalSocket?.connected ?? false,
+    socket,
+    isConnected,
     disconnect,
   }
 }
