@@ -22,6 +22,7 @@ export interface IAcademicHelpRequest extends Document {
 
   // Status
   status: AcademicHelpStatus;
+  rejectedBy?: Types.ObjectId[];
   respondedAt?: Date;
   requesterSeenAt?: Date;
 
@@ -97,6 +98,10 @@ const AcademicHelpRequestSchema = new Schema<IAcademicHelpRequest>(
       default: AcademicHelpStatus.PENDING,
       index: true,
     },
+    rejectedBy: [{
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+    }],
     respondedAt: Date,
     requesterSeenAt: Date,
     isResolved: {

@@ -5,7 +5,7 @@ import { Organization } from '../models/Organization';
 import { AuditLog } from '../models/AuditLog';
 import { Session } from '../models/Session';
 import { logger } from '../config/logger';
-import { isGlobalSpaceEnabled } from './spaceAccessService';
+import { getGlobalSystemSettings } from './spaceAccessService';
 import { AccountStatus, AuditAction, UserRole } from '../types/index';
 import { validatePasswordStrength } from '../moderation/contentFilter';
 import {
@@ -189,6 +189,8 @@ export class AuthService {
       notificationSettings?: any;
       isOnline?: boolean;
       hasSpaceAccess?: boolean;
+      logoutPlacement?: 'SETTINGS' | 'SIDEBAR';
+      mobileNavPlacement?: 'BOTTOM' | 'SIDEBAR';
     };
   }> {
     const cleanIdentifier = (emailOrStudentId || '').trim();
@@ -292,7 +294,7 @@ export class AuthService {
       ipAddress,
     });
 
-    const spaceEnabled = await isGlobalSpaceEnabled();
+    const { spaceEnabled, logoutPlacement, mobileNavPlacement } = await getGlobalSystemSettings();
 
     return {
       success: true,
@@ -333,6 +335,8 @@ export class AuthService {
         },
         isOnline: user.isOnline,
         hasSpaceAccess: spaceEnabled,
+        logoutPlacement,
+        mobileNavPlacement,
       },
     };
   }

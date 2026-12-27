@@ -253,7 +253,7 @@ export function SpacePage() {
   }, [])
 
   // Search results
-  const { data: rawData, isLoading, isFetching } = useQuery<any>({
+  const { data: rawData, isLoading, isFetching, isError: searchError, refetch: refetchSearch } = useQuery<any>({
     queryKey: ['space-search', debouncedQ, selectedYear, debouncedDept],
     queryFn: () => spaceApi.search(debouncedQ, 1, 20, selectedYear ?? undefined, debouncedDept || undefined),
     enabled: hasAccess && isFiltering,
@@ -352,7 +352,7 @@ export function SpacePage() {
                     value={draftStatus}
                     onChange={(e) => setDraftStatus(e.target.value)}
                     placeholder="e.g. Looking for Hackathon teammates 🚀"
-                    maxLength={100}
+                    maxLength={120}
                     autoFocus
                     className="input text-xs py-2 sm:py-1.5 px-2.5 w-full min-h-[42px] sm:min-h-0 flex-1"
                   />
@@ -479,6 +479,13 @@ export function SpacePage() {
             <div className="space-y-3">
               {[...Array(4)].map((_, i) => <CardSkeleton key={i} />)}
             </div>
+          ) : searchError ? (
+            <div className="card p-8 text-center space-y-3">
+              <p className="text-sm text-red-400">Failed to search students.</p>
+              <button type="button" onClick={() => refetchSearch()} className="btn-secondary btn-sm">
+                Retry
+              </button>
+            </div>
           ) : users.length > 0 ? (
             <div className="space-y-2.5">
               {users.map((u: any) => (
@@ -506,14 +513,25 @@ export function SpacePage() {
         ) : (
           <div className="text-center py-16">
             <Compass size={36} className="text-slate-600 mx-auto mb-3" />
-            <p className="text-sm text-slate-400 font-medium">Start discovering</p>
-            <p className="text-xs text-slate-600 mt-1">Search by name, email, university, vibe, or filter by department & year</p>
+            <p className="text-sm text-slate-400 font-medium">
+              {query.trim().length === 1 ? 'Keep typing…' : 'Start discovering'}
+            </p>
+            <p className="text-xs text-slate-600 mt-1">
+              {query.trim().length === 1
+                ? 'Enter at least 2 characters to search by name, email, university, or vibe'
+                : 'Search by name, email, university, vibe, or filter by department & year'}
+            </p>
           </div>
         )}
 
-        {/* Chat error */}
+        {/* Errors */}
+        {statusMut.isError && (
+          <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-xs text-red-400" role="alert">
+            Failed to update Space vibe status. Please try again.
+          </div>
+        )}
         {chatMutation.isError && (
-          <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-xs text-red-400">
+          <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-xs text-red-400" role="alert">
             Failed to open chat. Please try again.
           </div>
         )}

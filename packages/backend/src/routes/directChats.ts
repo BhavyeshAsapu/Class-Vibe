@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { authenticate } from '../middleware/auth';
-import { generalRateLimit } from '../middleware/rateLimiter';
+import { generalRateLimit, messageRateLimit } from '../middleware/rateLimiter';
 import { DirectChat } from '../models/DirectChat';
 import { DirectChatMessage } from '../models/DirectChatMessage';
 import { User } from '../models/User';
@@ -165,14 +165,16 @@ router.get('/:chatId/messages', async (req: Request, res: Response): Promise<voi
       return;
     }
 
-    const messages = await DirectChatMessage.find({
+    // Fetch newest 200 messages then return chronologically so older chats never truncate new messages
+    const rawMessages = await DirectChatMessage.find({
       chatId: new Types.ObjectId(chatId),
     })
       .populate('senderId', 'fullName email profileImageUrl')
       .populate('recipientId', 'fullName email profileImageUrl')
-      .sort({ createdAt: 1 })
+      .sort({ createdAt: -1 })
       .limit(200)
       .lean();
+    const messages = rawMessages.reverse();
 
     // Mark unread messages sent to this user as read
     DirectChatMessage.updateMany(
@@ -195,7 +197,7 @@ router.get('/:chatId/messages', async (req: Request, res: Response): Promise<voi
  * POST /api/direct-chats/:chatId/messages
  * Send a message in a personal direct chat
  */
-router.post('/:chatId/messages', async (req: Request, res: Response): Promise<void> => {
+router.post('/:chatId/messages', messageRateLimit, async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = req.user?.id;
     const chatId = String(req.params['chatId']);
@@ -239,6 +241,19 @@ router.post('/:chatId/messages', async (req: Request, res: Response): Promise<vo
       return;
     }
 
+    const [recipient, spaceEnabled] = await Promise.all([
+      User.findById(recipientId).select('accountStatus organizationId').lean(),
+      isGlobalSpaceEnabled(),
+    ]);
+    if (!recipient || recipient.accountStatus !== AccountStatus.ACTIVE) {
+      sendError(res, 404, 'USER_NOT_FOUND', 'Recipient not found or inactive');
+      return;
+    }
+    if (!spaceEnabled && req.user?.organizationId && recipient.organizationId && recipient.organizationId.toString() !== req.user.organizationId.toString()) {
+      sendError(res, 403, 'FORBIDDEN', 'Space is disabled — cannot message users outside your organization');
+      return;
+    }
+
     const userObjectId = new Types.ObjectId(userId);
     const message = await DirectChatMessage.create({
       chatId: chat._id,
@@ -257,13 +272,12 @@ router.post('/:chatId/messages', async (req: Request, res: Response): Promise<vo
       .populate('recipientId', 'fullName email profileImageUrl')
       .lean();
 
-    // Real-time push via Socket if receiver is connected
+    // Real-time push via Socket to receiver (and sender's other tabs)
     const io = getIO();
     if (io) {
-      io.to(`user:${recipientId.toString()}`).emit('direct-message:new', {
-        chatId: chat._id.toString(),
-        message: populated,
-      });
+      const payload = { chatId: chat._id.toString(), message: populated };
+      io.to(`user:${recipientId.toString()}`).emit('direct-message:new', payload);
+      io.to(`user:${userId}`).emit('direct-message:new', payload);
     }
 
     sendSuccess(res, populated, 201);
@@ -287,6 +301,16 @@ router.patch('/:chatId/read', async (req: Request, res: Response): Promise<void>
       return;
     }
 
+    const chat = await DirectChat.findById(chatId).select('participants').lean();
+    if (!chat) {
+      sendError(res, 404, 'CHAT_NOT_FOUND', 'Personal chat not found');
+      return;
+    }
+    if (!chat.participants.some((p) => p.toString() === userId)) {
+      sendError(res, 403, 'FORBIDDEN', 'You are not a participant in this chat');
+      return;
+    }
+
     await DirectChatMessage.updateMany(
       {
         chatId: new Types.ObjectId(chatId),
@@ -296,15 +320,12 @@ router.patch('/:chatId/read', async (req: Request, res: Response): Promise<void>
       { isRead: true }
     );
 
-    const chat = await DirectChat.findById(chatId).select('participants').lean();
-    if (chat) {
-      const otherParticipant = chat.participants.find((p) => p.toString() !== userId);
-      if (otherParticipant) {
-        getIO()?.to(`user:${otherParticipant.toString()}`).emit('direct:read', {
-          chatId,
-          readerId: userId,
-        });
-      }
+    const otherParticipant = chat.participants.find((p) => p.toString() !== userId);
+    if (otherParticipant) {
+      getIO()?.to(`user:${otherParticipant.toString()}`).emit('direct:read', {
+        chatId,
+        readerId: userId,
+      });
     }
 
     sendSuccess(res, { success: true });

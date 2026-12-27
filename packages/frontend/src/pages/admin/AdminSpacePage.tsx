@@ -25,7 +25,7 @@ export function AdminSpacePage() {
     }
   }, [])
 
-  const { data: settingsData, isLoading } = useQuery<SpaceSettings>({
+  const { data: settingsData, isLoading, isError, refetch } = useQuery<SpaceSettings>({
     queryKey: ['admin-space-settings'],
     queryFn: () => adminApi.getSpaceSettings() as Promise<SpaceSettings>,
   })
@@ -47,7 +47,7 @@ export function AdminSpacePage() {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="max-w-2xl mx-auto px-6 py-8">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {/* Header */}
         <div className="flex items-center gap-3 mb-6">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cv-600 to-indigo-600 flex items-center justify-center">
@@ -77,7 +77,13 @@ export function AdminSpacePage() {
         )}
 
         {/* Global Enable / Disable Card */}
-        <div className="card p-6">
+        <div className="card p-4 sm:p-6">
+          {isError && (
+            <div role="alert" className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+              <span>Failed to load current Space setting.</span>
+              <button type="button" onClick={() => refetch()} className="btn-secondary btn-xs">Retry</button>
+            </div>
+          )}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div className="flex items-start gap-3.5">
               <div

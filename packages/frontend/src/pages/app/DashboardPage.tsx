@@ -1,8 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useAuthStore } from '@/store'
+import { useAuthStore, useUIStore, useNotificationStore } from '@/store'
 import { timetableApi, classGroupsApi } from '@/api'
-import { GraduationCap, Users, Calendar, Save, Loader2, CheckCircle, AlertCircle, LayoutGrid, Smartphone } from 'lucide-react'
+import { GraduationCap, Users, Calendar, Save, Loader2, CheckCircle, AlertCircle, LayoutGrid, Smartphone, Bell, MoreVertical } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Skeleton } from '@/components/ui/Skeleton'
 import type { StudentTimetable, ClassGroup, TimetableSlot, SectionCode } from '@/types'
@@ -66,6 +66,10 @@ function StatCard({
 // ─── Dashboard Page ───────────────────────────────────────────────────────────
 export function DashboardPage() {
   const { user } = useAuthStore()
+  const mobileNavPlacement = useUIStore((s) => s.mobileNavPlacement)
+  const mobileMenuOpen = useUIStore((s) => s.mobileMenuOpen)
+  const toggleMobileMenu = useUIStore((s) => s.toggleMobileMenu)
+  const unreadCount = useNotificationStore((s) => s.unreadCount)
   const org = typeof user?.organization === 'object' ? (user?.organization as any) : null
 
   const { data: timetable, isLoading: ttLoading } = useQuery<StudentTimetable>({
@@ -88,13 +92,49 @@ export function DashboardPage() {
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {/* Header */}
-        <div className="mb-5 sm:mb-8">
-          <h1 className="text-xl sm:text-2xl font-bold text-white">
-            Good {greeting()}, {user?.fullName?.split(' ')[0]}!
-          </h1>
-          <p className="text-slate-400 mt-1 text-xs sm:text-sm break-words">
-            {org?.name ?? '—'} · Year {user?.year ?? '—'}
-          </p>
+        <div className="flex items-start justify-between gap-2.5 sm:gap-3 mb-5 sm:mb-8">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            {mobileNavPlacement === 'BOTTOM' && (
+              <button
+                type="button"
+                data-mobile-menu-trigger="true"
+                onClick={toggleMobileMenu}
+                aria-label="Open navigation menu"
+                aria-expanded={mobileMenuOpen}
+                aria-controls="app-sidebar"
+                title="Menu"
+                className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-xl bg-surface-100 border border-border-subtle text-slate-300 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500"
+              >
+                <MoreVertical size={20} aria-hidden="true" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold text-white">
+                Good {greeting()}, {user?.fullName?.split(' ')[0]}!
+              </h1>
+              <p className="text-slate-400 mt-1 text-xs sm:text-sm break-words">
+                {org?.name ?? '—'} · Year {user?.year ?? '—'}
+              </p>
+            </div>
+          </div>
+          {mobileNavPlacement === 'BOTTOM' && (
+            <Link
+              to="/notifications"
+              aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+              title="Notifications"
+              className="md:hidden relative inline-flex items-center justify-center w-11 h-11 rounded-xl bg-surface-100 border border-border-subtle text-slate-300 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500"
+            >
+              <Bell size={20} aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-cv-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none shadow-sm"
+                >
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </Link>
+          )}
         </div>
 
         {/* Stats */}
@@ -181,10 +221,12 @@ function TimetableEditor({ timetable }: { timetable?: StudentTimetable }) {
   const [draft, setDraft] = useState<TimetableSlot[]>([])
   const [sections, setSections] = useState<SectionCode[]>([])
   const [sectionsLoaded, setSectionsLoaded] = useState(false)
+  const [sectionsError, setSectionsError] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState(false)
   const [selectedDay, setSelectedDay] = useState<DayName>(today)
   const [timetableView, setTimetableView] = useState<TimetableView>(getInitialTimetableView)
   const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isDirtyRef = useRef(false)
 
   const toggleTimetableView = () => {
     setTimetableView((prev) => {
@@ -202,9 +244,9 @@ function TimetableEditor({ timetable }: { timetable?: StudentTimetable }) {
     }
   }, [])
 
-  // Sync draft whenever server data arrives (or changes)
+  // Sync draft whenever server data arrives (never clobber unsaved edits)
   useEffect(() => {
-    if (timetable?.slots) {
+    if (timetable?.slots && !isDirtyRef.current) {
       setDraft(timetable.slots)
     }
   }, [timetable])
@@ -212,10 +254,13 @@ function TimetableEditor({ timetable }: { timetable?: StudentTimetable }) {
   const loadSections = useCallback(async () => {
     if (sectionsLoaded) return
     try {
+      setSectionsError(false)
       const data = await timetableApi.getSections() as any
       setSections(Array.isArray(data) ? data : [])
       setSectionsLoaded(true)
-    } catch {}
+    } catch {
+      setSectionsError(true)
+    }
   }, [sectionsLoaded])
 
   // Pre-load sections on mount so dropdowns always show values
@@ -225,6 +270,7 @@ function TimetableEditor({ timetable }: { timetable?: StudentTimetable }) {
     mutationFn: () =>
       timetableApi.saveTimetable(draft.filter((s) => !!s.sectionCode)),
     onSuccess: (saved: any) => {
+      isDirtyRef.current = false
       // Update local draft with what the server returned
       if (saved?.slots) setDraft(saved.slots)
       queryClient.invalidateQueries({ queryKey: ['my-timetable'] })
@@ -242,6 +288,7 @@ function TimetableEditor({ timetable }: { timetable?: StudentTimetable }) {
     draft.filter((s) => s.day === day && !!s.sectionCode).length
 
   const setCell = (day: string, period: number, code: string) => {
+    isDirtyRef.current = true
     setDraft((prev) => {
       const without = prev.filter((s) => !(s.day === day && s.period === period))
       if (!code) return without
@@ -304,6 +351,15 @@ function TimetableEditor({ timetable }: { timetable?: StudentTimetable }) {
           </button>
         </div>
       </div>
+
+      {sectionsError && (
+        <div role="alert" className="mx-3 sm:mx-5 mt-3 flex items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+          <span>Failed to load section codes for your organization.</span>
+          <button type="button" onClick={() => loadSections()} className="btn-secondary btn-xs">
+            Retry
+          </button>
+        </div>
+      )}
 
       {timetableView === 'day' ? (
         /* ── Day-by-Day View (optional toggle) ── */

@@ -5,8 +5,10 @@ import sharp from 'sharp';
 import fs from 'fs';
 import path from 'path';
 import { authenticate } from '../middleware/auth';
-import { generalRateLimit, fileUploadRateLimit } from '../middleware/rateLimiter';
+import { generalRateLimit, fileUploadRateLimit, searchRateLimit } from '../middleware/rateLimiter';
 import { User } from '../models/User';
+import { isGlobalSpaceEnabled } from '../services/spaceAccessService';
+import { UserRole } from '../types/index';
 import { sendSuccess, sendError } from '../utils/response';
 import { escapeRegex } from '../utils/sanitize';
 import { logger } from '../config/logger';
@@ -19,7 +21,7 @@ router.use(generalRateLimit);
  * GET /api/users/search
  * Search for users within the same organization.
  */
-router.get('/search', async (req: Request, res: Response): Promise<void> => {
+router.get('/search', searchRateLimit, async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = req.user?.id;
     const orgId = req.user?.organizationId;
@@ -33,19 +35,32 @@ router.get('/search', async (req: Request, res: Response): Promise<void> => {
       _id: { $ne: new Types.ObjectId(userId) },
     };
 
-    if (department) filter.department = { $regex: escapeRegex(String(department).trim()), $options: 'i' };
-    if (year) filter.currentYear = Number(year);
-    if (section) filter.section = { $regex: escapeRegex(String(section).trim()), $options: 'i' };
+    if (department) filter.department = { $regex: escapeRegex(String(department).trim().slice(0, 100)), $options: 'i' };
+    if (year !== undefined && year !== '') {
+      const parsedYear = Number(year);
+      if (![1, 2, 3, 4].includes(parsedYear)) {
+        sendError(res, 400, 'INVALID_YEAR', 'Year must be 1, 2, 3, or 4');
+        return;
+      }
+      filter.$or = [{ year: parsedYear }, { currentYear: parsedYear }];
+    }
+    if (section) filter.section = { $regex: escapeRegex(String(section).trim().slice(0, 50)), $options: 'i' };
 
     if (q) {
-      const rawQs = String(q).trim();
+      const rawQs = String(q).trim().slice(0, 100);
       const qs = escapeRegex(rawQs);
       if (rawQs.length >= 2) {
-        filter.$or = [
+        const textOr = [
           { fullName: { $regex: qs, $options: 'i' } },
           { studentId: { $regex: qs, $options: 'i' } },
           { department: { $regex: qs, $options: 'i' } },
         ];
+        if (filter.$or) {
+          filter.$and = [{ $or: filter.$or as unknown[] }, { $or: textOr }];
+          delete filter.$or;
+        } else {
+          filter.$or = textOr;
+        }
       }
     }
 
@@ -130,11 +145,21 @@ router.post('/me/avatar', fileUploadRateLimit, upload.single('avatar'), async (r
 
     const profileImageUrl = `/uploads/avatars/${filename}`;
 
+    const prev = await User.findById(userId).select('profileImageUrl').lean();
+
     const user = await User.findByIdAndUpdate(
       userId,
       { profileImageUrl },
       { new: true }
     ).select('profileImageUrl fullName email');
+
+    // Best-effort cleanup of previous local avatar file
+    if (prev?.profileImageUrl && prev.profileImageUrl.startsWith('/uploads/avatars/')) {
+      const oldPath = path.join(uploadDir, path.basename(prev.profileImageUrl));
+      if (oldPath !== filepath) {
+        fs.promises.unlink(oldPath).catch(() => {});
+      }
+    }
 
     sendSuccess(res, {
       profileImageUrl,
@@ -156,11 +181,15 @@ router.patch('/me', async (req: Request, res: Response): Promise<void> => {
     const userId = req.user?.id;
     if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
 
-    const allowed = ['fullName', 'bio', 'currentYear', 'department', 'section', 'group', 'spaceStatus'];
+    const allowed = ['fullName', 'bio', 'department', 'spaceStatus'];
     const updates: Record<string, unknown> = {};
-    allowed.forEach((k) => { if (k in req.body) updates[k] = req.body[k]; });
+    allowed.forEach((k) => {
+      if (k in req.body && typeof req.body[k] === 'string') {
+        updates[k] = req.body[k].trim();
+      }
+    });
 
-    const user = await User.findByIdAndUpdate(userId, updates, { new: true })
+    const user = await User.findByIdAndUpdate(userId, updates, { new: true, runValidators: true })
       .populate('organizationId', 'name shortName currentAcademicYear currentSemester');
 
     if (!user) { sendError(res, 404, 'NOT_FOUND', 'User not found'); return; }
@@ -183,7 +212,7 @@ router.patch('/me/privacy', async (req: Request, res: Response): Promise<void> =
     const updates: Record<string, unknown> = {};
     allowed.forEach((k) => { if (k in req.body) updates[`privacySettings.${k}`] = req.body[k]; });
 
-    const user = await User.findByIdAndUpdate(userId, updates, { new: true });
+    const user = await User.findByIdAndUpdate(userId, updates, { new: true, runValidators: true });
     if (!user) { sendError(res, 404, 'NOT_FOUND', 'User not found'); return; }
 
     sendSuccess(res, user.privacySettings);
@@ -204,7 +233,7 @@ router.patch('/me/notifications', async (req: Request, res: Response): Promise<v
     const updates: Record<string, unknown> = {};
     allowed.forEach((k) => { if (k in req.body) updates[`notificationSettings.${k}`] = req.body[k]; });
 
-    const user = await User.findByIdAndUpdate(userId, updates, { new: true });
+    const user = await User.findByIdAndUpdate(userId, updates, { new: true, runValidators: true });
     if (!user) { sendError(res, 404, 'NOT_FOUND', 'User not found'); return; }
 
     sendSuccess(res, user.notificationSettings);
@@ -266,13 +295,40 @@ router.get('/:userId', async (req: Request, res: Response): Promise<void> => {
     if (!Types.ObjectId.isValid(userId)) { sendError(res, 400, 'INVALID_ID', 'Invalid user ID'); return; }
 
     const user = await User.findById(userId)
-      .select('-password -twoFactorSecret -failedLoginAttempts -lockedUntil -privacySettings -notificationSettings')
+      .select('fullName email role accountStatus organizationId year currentYear profileImageUrl bio department spaceStatus isOnline lastSeen helpKarma helpfulCount privacySettings')
       .populate('organizationId', 'name shortName')
       .lean();
 
     if (!user) { sendError(res, 404, 'NOT_FOUND', 'User not found'); return; }
 
-    sendSuccess(res, user);
+    const isSelf = meId === userId;
+    const isAdminViewer = req.user?.role === UserRole.ADMIN;
+
+    // Never expose administrator profile to students
+    if (!isSelf && !isAdminViewer && user.role === UserRole.ADMIN) {
+      sendError(res, 404, 'NOT_FOUND', 'User not found');
+      return;
+    }
+
+    // Enforce organization boundary when Space is globally disabled
+    if (!isSelf && !isAdminViewer) {
+      const spaceEnabled = await isGlobalSpaceEnabled();
+      const targetOrgId = (user.organizationId as any)?._id?.toString() ?? user.organizationId?.toString();
+      if (!spaceEnabled && req.user?.organizationId && targetOrgId && req.user.organizationId !== targetOrgId) {
+        sendError(res, 403, 'FORBIDDEN', 'Profile is outside your organization');
+        return;
+      }
+    }
+
+    const { privacySettings, ...publicFields } = user as any;
+    const hideOnline = !isSelf && !isAdminViewer && privacySettings?.showOnlineStatus === false;
+    const hideLastSeen = !isSelf && !isAdminViewer && privacySettings?.showLastSeen === false;
+
+    sendSuccess(res, {
+      ...publicFields,
+      isOnline: hideOnline ? false : publicFields.isOnline,
+      lastSeen: hideLastSeen ? undefined : publicFields.lastSeen,
+    });
   } catch (error) {
     sendError(res, 500, 'INTERNAL_ERROR', 'Failed to get user profile');
   }

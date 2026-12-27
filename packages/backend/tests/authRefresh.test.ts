@@ -145,12 +145,14 @@ describe('ClassVibe Authentication & Refresh Bounded Flow', () => {
         save: jest.fn().mockResolvedValue(true),
       };
 
-      (Session.findOne as jest.Mock).mockReturnValue({
+      (Session.findOneAndUpdate as jest.Mock).mockReturnValue({
         select: jest.fn().mockResolvedValue(mockSession),
       });
 
       (User.findById as jest.Mock).mockResolvedValue({
         _id: mockPayload.sub,
+        organizationId: mockPayload.organizationId,
+        role: UserRole.STUDENT,
         accountStatus: 'ACTIVE',
       });
 
@@ -160,9 +162,12 @@ describe('ClassVibe Authentication & Refresh Bounded Flow', () => {
 
       await authController.refreshTokens(req, res);
 
-      // Verify old session was invalidated (token rotation)
-      expect(mockSession.isValid).toBe(false);
-      expect(mockSession.save).toHaveBeenCalled();
+      // Verify old session was atomically invalidated (token rotation)
+      expect(Session.findOneAndUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: mockPayload.sessionId, isValid: true }),
+        { $set: { isValid: false } },
+        { new: false }
+      );
 
       // Verify new session was created in DB
       expect(Session.create).toHaveBeenCalled();
@@ -227,7 +232,7 @@ describe('ClassVibe Authentication & Refresh Bounded Flow', () => {
       const res = createMockResponse();
 
       // Session not found (already revoked or expired)
-      (Session.findOne as jest.Mock).mockReturnValue({
+      (Session.findOneAndUpdate as jest.Mock).mockReturnValue({
         select: jest.fn().mockResolvedValue(null),
       });
 

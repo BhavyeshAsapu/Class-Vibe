@@ -3,6 +3,7 @@ import { User } from '../models/User';
 import { StudentTimetable } from '../models/StudentTimetable';
 import { ClassGroup, IClassGroup } from '../models/ClassGroup';
 import { ClassGroupMessage } from '../models/ClassGroupMessage';
+import { ClassGroupRead } from '../models/ClassGroupRead';
 import { AccountStatus } from '../types/index';
 import { logger } from '../config/logger';
 
@@ -77,8 +78,11 @@ export async function syncStudentGroups(userId: string): Promise<void> {
       );
 
       if (count === 0) {
-        // Delete empty groups and their messages
-        await ClassGroupMessage.deleteMany({ groupId: group._id });
+        // Delete empty groups, their messages, and read cursors
+        await Promise.all([
+          ClassGroupMessage.deleteMany({ groupId: group._id }),
+          ClassGroupRead.deleteMany({ groupId: group._id }),
+        ]);
         await ClassGroup.deleteOne({ _id: group._id });
         logger.info('Deleted empty class group', { groupId: group._id });
       } else {

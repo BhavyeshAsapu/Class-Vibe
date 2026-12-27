@@ -39,19 +39,6 @@ export async function connectDatabase(): Promise<void> {
       isConnected = true;
     });
 
-    // Graceful shutdown
-    const handleShutdown = async (signal: string) => {
-      if (isConnected) {
-        await mongoose.connection.close();
-        logger.info(`MongoDB connection closed through ${signal}`);
-        isConnected = false;
-      }
-      process.exit(0);
-    };
-
-    process.once('SIGINT', () => handleShutdown('SIGINT'));
-    process.once('SIGTERM', () => handleShutdown('SIGTERM'));
-
   } catch (error) {
     const err = error as Error;
     const message = err.message ?? String(err);

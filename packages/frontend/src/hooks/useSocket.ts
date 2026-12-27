@@ -6,8 +6,8 @@
  */
 import { useEffect, useCallback, useState } from 'react'
 import { io, Socket } from 'socket.io-client'
-import { useAuthStore, useNotificationStore } from '@/store'
-import { academicHelpApi, getAccessToken, SOCKET_URL } from '@/api'
+import { useAuthStore, useNotificationStore, useUIStore } from '@/store'
+import { academicHelpApi, directChatsApi, notificationsApi, getAccessToken, SOCKET_URL } from '@/api'
 import { useQueryClient, QueryClient } from '@tanstack/react-query'
 
 let globalSocket: Socket | null = null
@@ -47,33 +47,38 @@ function syncHelpUnreadCount() {
     .catch(() => { })
 }
 
+function syncBellUnreadCount() {
+  notificationsApi.getUnreadCount()
+    .then((r: any) => {
+      if (typeof r?.count === 'number') {
+        useNotificationStore.getState().setUnreadCount(r.count)
+      }
+    })
+    .catch(() => {})
+}
+
 function setupSocketListeners(socket: Socket, queryClient: QueryClient) {
   if (listenersAttached) return
   listenersAttached = true
 
   socket.on('connect', () => {
-    console.debug('[Socket] Connected:', socket.id)
     notifySocketChange()
   })
 
-  socket.on('disconnect', (reason) => {
-    console.debug('[Socket] Disconnected:', reason)
+  socket.on('disconnect', () => {
     notifySocketChange()
   })
 
   socket.on('connect_error', (err) => {
     const isRefused = err.message?.includes('ECONNREFUSED') || err.message?.includes('xhr poll error')
-    if (!isRefused) console.warn('[Socket] Connection error:', err.message)
+    if (!isRefused && import.meta.env.DEV) {
+      console.warn('[Socket] Connection error:', err.message)
+    }
   })
 
-  // Push notification — increment unread and invalidate notifications query
+  // Push notification — single authoritative event + server unread count sync (avoids +2 double counting & phantom badges)
   socket.on('notification:new', () => {
-    useNotificationStore.getState().incrementUnread()
-    queryClient.invalidateQueries({ queryKey: ['notifications'] })
-  })
-
-  socket.on('notification', () => {
-    useNotificationStore.getState().incrementUnread()
+    syncBellUnreadCount()
     queryClient.invalidateQueries({ queryKey: ['notifications'] })
   })
 
@@ -95,6 +100,15 @@ function setupSocketListeners(socket: Socket, queryClient: QueryClient) {
     if (data?.chatId) {
       queryClient.invalidateQueries({ queryKey: ['direct-messages', data.chatId] })
     }
+    directChatsApi.getChats()
+      .then((chats: any) => {
+        if (Array.isArray(chats)) {
+          useNotificationStore.getState().setDirectUnreadCount(
+            chats.reduce((acc, c) => acc + (c.unreadCount || 0), 0)
+          )
+        }
+      })
+      .catch(() => {})
   })
 
   // Real-time Class Group Message
@@ -116,6 +130,28 @@ function setupSocketListeners(socket: Socket, queryClient: QueryClient) {
     }
     queryClient.invalidateQueries({ queryKey: ['space-my-access'] })
     queryClient.invalidateQueries({ queryKey: ['space-search'] })
+    queryClient.invalidateQueries({ queryKey: ['admin-space-settings'] })
+  })
+
+  // Real-time global UI settings updates (patch both UIStore AND user object so later profile updates never revert)
+  socket.on('ui:settings-updated', (data: {
+    logoutPlacement?: 'SETTINGS' | 'SIDEBAR'
+    mobileNavPlacement?: 'BOTTOM' | 'SIDEBAR'
+  }) => {
+    const currentUser = useAuthStore.getState().user
+    const patch: Record<string, string> = {}
+    if (data?.logoutPlacement === 'SETTINGS' || data?.logoutPlacement === 'SIDEBAR') {
+      useUIStore.getState().setLogoutPlacement(data.logoutPlacement)
+      patch.logoutPlacement = data.logoutPlacement
+    }
+    if (data?.mobileNavPlacement === 'BOTTOM' || data?.mobileNavPlacement === 'SIDEBAR') {
+      useUIStore.getState().setMobileNavPlacement(data.mobileNavPlacement)
+      patch.mobileNavPlacement = data.mobileNavPlacement
+    }
+    if (currentUser && Object.keys(patch).length > 0) {
+      useAuthStore.setState({ user: { ...currentUser, ...patch } as any })
+    }
+    queryClient.invalidateQueries({ queryKey: ['admin-settings'] })
   })
 }
 

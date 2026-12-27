@@ -119,21 +119,22 @@ export async function refreshAccessToken(
     const payload = verifyRefreshToken(refreshToken);
     const tokenHash = hashRefreshToken(refreshToken);
 
-    const session = await Session.findOne({
-      sessionId: payload.sessionId,
-      refreshTokenHash: tokenHash,
-      isValid: true,
-      expiresAt: { $gt: new Date() },
-    }).select('+refreshTokenHash');
+    // Atomically consume old session to prevent concurrent double-rotation races
+    const session = await Session.findOneAndUpdate(
+      {
+        sessionId: payload.sessionId,
+        refreshTokenHash: tokenHash,
+        isValid: true,
+        expiresAt: { $gt: new Date() },
+      },
+      { $set: { isValid: false } },
+      { new: false }
+    ).select('+refreshTokenHash');
 
     if (!session) {
       logger.warn('Invalid refresh token attempt', { sessionId: payload.sessionId, ipAddress });
       return null;
     }
-
-    // Rotate refresh token (invalidate old session, create new one)
-    session.isValid = false;
-    await session.save();
 
     const user = await User.findById(payload.sub);
     if (!user || user.accountStatus !== 'ACTIVE') {
@@ -142,9 +143,9 @@ export async function refreshAccessToken(
 
     const newSessionId = uuidv4();
     const newPayload: Omit<JwtPayload, 'iat' | 'exp'> = {
-      sub: payload.sub,
-      organizationId: payload.organizationId,
-      role: payload.role,
+      sub: user._id.toString(),
+      organizationId: user.organizationId?.toString(),
+      role: user.role,
       sessionId: newSessionId,
     };
 
@@ -156,8 +157,8 @@ export async function refreshAccessToken(
     expiresAt.setDate(expiresAt.getDate() + 7);
 
     await Session.create({
-      userId: session.userId,
-      organizationId: session.organizationId,
+      userId: user._id,
+      organizationId: user.organizationId,
       sessionId: newSessionId,
       refreshTokenHash: newRefreshTokenHash,
       ipAddress,

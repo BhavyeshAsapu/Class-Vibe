@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { authenticate } from '../middleware/auth';
-import { generalRateLimit } from '../middleware/rateLimiter';
+import { generalRateLimit, searchRateLimit } from '../middleware/rateLimiter';
 import { User } from '../models/User';
 import { Organization } from '../models/Organization';
 import { sendSuccess, sendError } from '../utils/response';
@@ -76,7 +76,7 @@ router.patch('/my-status', async (req: Request, res: Response): Promise<void> =>
  *
  * Searches across: fullName, email, and organization name.
  */
-router.get('/search', async (req: Request, res: Response): Promise<void> => {
+router.get('/search', searchRateLimit, async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = req.user?.id;
     if (!userId) { sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required'); return; }
@@ -93,10 +93,10 @@ router.get('/search', async (req: Request, res: Response): Promise<void> => {
     const limit = Math.min(50, Math.max(1, Number(rawLimit) || 20));
     const skip = (page - 1) * limit;
 
-    const rawSearch = String(q || '').trim();
+    const rawSearch = String(q || '').trim().slice(0, 100);
     const searchStr = escapeRegex(rawSearch);
     const yearNum = rawYear ? Number(rawYear) : null;
-    const deptStr = rawDept ? escapeRegex(String(rawDept).trim()) : null;
+    const deptStr = rawDept ? escapeRegex(String(rawDept).trim().slice(0, 100)) : null;
 
     const filter: Record<string, unknown> = {
       _id: { $ne: new Types.ObjectId(userId) },

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Users, Activity, Building2, RefreshCw, MessageSquare, GraduationCap, CheckCircle } from 'lucide-react'
+import { Users, Activity, Building2, RefreshCw, MessageSquare, GraduationCap } from 'lucide-react'
 import { adminApi } from '@/api'
 import { Skeleton } from '@/components/ui/Skeleton'
 
@@ -51,15 +51,15 @@ function StatCard({
 }
 
 export function AdminOverviewPage() {
-  const { data, isLoading, isFetching, refetch } = useQuery<OverviewData>({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery<OverviewData>({
     queryKey: ['admin-overview'],
     queryFn: () => adminApi.getOverview() as any,
     refetchInterval: 10_000,
   })
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
-      <div className="flex items-center justify-between mb-6">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5 sm:mb-6">
         <div>
           <h1 className="text-lg font-semibold text-white">Overview</h1>
           <p className="text-xs text-slate-500 mt-0.5">Real-time platform metrics and organization breakdown</p>
@@ -74,6 +74,13 @@ export function AdminOverviewPage() {
           <span>{isFetching ? 'Refreshing...' : 'Refresh'}</span>
         </button>
       </div>
+
+      {isError && (
+        <div role="alert" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <span>Failed to load platform metrics.</span>
+          <button type="button" onClick={() => refetch()} className="btn-secondary btn-xs">Retry</button>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -125,7 +132,14 @@ export function AdminOverviewPage() {
           </div>
 
           <div className="card overflow-hidden">
-            {isLoading ? (
+            {isError && (
+        <div role="alert" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <span>Failed to load platform metrics.</span>
+          <button type="button" onClick={() => refetch()} className="btn-secondary btn-xs">Retry</button>
+        </div>
+      )}
+
+      {isLoading ? (
               <div className="p-4 space-y-3">
                 {[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 rounded-lg" />)}
               </div>
@@ -149,9 +163,11 @@ export function AdminOverviewPage() {
                     const name = row.organizationName || row.orgName || 'Unnamed Organization'
                     return (
                       <tr key={id} className="hover:bg-surface-200/50 transition-colors">
-                        <td className="px-4 py-3 text-slate-200 font-medium flex items-center gap-2">
-                          <Building2 size={15} className="text-slate-500 flex-shrink-0" />
-                          <span>{name}</span>
+                        <td className="px-4 py-3 text-slate-200 font-medium">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Building2 size={15} className="text-slate-500 flex-shrink-0" aria-hidden="true" />
+                            <span className="truncate">{name}</span>
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-right">
                           <span className="badge badge-muted font-mono">{row.count}</span>
@@ -175,7 +191,14 @@ export function AdminOverviewPage() {
           </div>
 
           <div className="card p-4 space-y-4">
-            {isLoading ? (
+            {isError && (
+        <div role="alert" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <span>Failed to load platform metrics.</span>
+          <button type="button" onClick={() => refetch()} className="btn-secondary btn-xs">Retry</button>
+        </div>
+      )}
+
+      {isLoading ? (
               <div className="space-y-3">
                 {[1, 2, 3].map((i) => <Skeleton key={i} className="h-8 rounded" />)}
               </div>

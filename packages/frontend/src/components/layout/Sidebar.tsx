@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   LayoutDashboard, Users, GraduationCap,
   Bell, User, Settings, LogOut,
@@ -44,6 +45,7 @@ const adminNav: Array<{
     { to: '/admin/sections', icon: GraduationCap, label: 'Sections' },
     { to: '/admin/notifications', icon: Send, label: 'Send Notifications' },
     { to: '/admin/space', icon: Compass, label: 'Space Access' },
+    { to: '/admin/settings', icon: Settings, label: 'Settings' },
   ]
 
 interface NavItemProps {
@@ -96,9 +98,9 @@ function NavItem({ to, icon: Icon, label, badge, collapsed, unreadCount, onNavig
         </div>
       )}
 
-      {/* Tooltip when collapsed (desktop hover only) */}
+      {/* Tooltip when collapsed (desktop hover & keyboard focus) */}
       {collapsed && (
-        <div className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-surface-400 text-slate-100 text-xs rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+        <div className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-surface-400 text-slate-100 text-xs rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-events-none transition-opacity z-50">
           {label} {hasUnread ? `(${unreadCount})` : ''}
         </div>
       )}
@@ -108,12 +110,23 @@ function NavItem({ to, icon: Icon, label, badge, collapsed, unreadCount, onNavig
 
 export function Sidebar() {
   const { user, logout } = useAuthStore()
-  const { sidebarCollapsed, toggleSidebar, mobileMenuOpen, setMobileMenuOpen, toggleMobileMenu } = useUIStore()
-  const { unreadCount, groupUnreadCount, directUnreadCount, academicHelpUnreadCount } = useNotificationStore()
+  const {
+    sidebarCollapsed,
+    toggleSidebar,
+    mobileMenuOpen,
+    setMobileMenuOpen,
+    toggleMobileMenu,
+    logoutPlacement,
+    mobileNavPlacement,
+  } = useUIStore()
+  const { unreadCount, groupUnreadCount, directUnreadCount, academicHelpUnreadCount, resetAllCounts } = useNotificationStore()
   const isMobile = useIsMobile()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const menuBtnRef = useRef<HTMLButtonElement>(null)
 
+  const isAdmin = user?.role === UserRole.ADMIN
+  const isBottomNavMode = !isAdmin && mobileNavPlacement === 'BOTTOM'
   const effectiveCollapsed = isMobile ? !mobileMenuOpen : sidebarCollapsed
   const isDrawerOpen = isMobile && mobileMenuOpen
 
@@ -125,21 +138,26 @@ export function Sidebar() {
 
   useEffect(() => {
     if (!isDrawerOpen) return
+    if (isBottomNavMode) {
+      requestAnimationFrame(() => menuBtnRef.current?.focus({ preventScroll: true }))
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMobileMenuOpen(false)
-        menuBtnRef.current?.focus({ preventScroll: true })
+        requestAnimationFrame(() => {
+          const trigger = document.querySelector<HTMLButtonElement>('[data-mobile-menu-trigger="true"]')
+          ;(trigger ?? menuBtnRef.current)?.focus({ preventScroll: true })
+        })
       }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [isDrawerOpen, setMobileMenuOpen])
+  }, [isDrawerOpen, isBottomNavMode, setMobileMenuOpen])
 
   const closeMobileMenu = () => {
     if (isMobile) setMobileMenuOpen(false)
   }
 
-  const isAdmin = user?.role === UserRole.ADMIN
   const hasSpaceAccess = Boolean((user as any)?.hasSpaceAccess)
   const rawNavItems = isAdmin ? adminNav : studentNav
   // Filter space-gated items for students
@@ -160,6 +178,8 @@ export function Sidebar() {
   const handleLogout = async () => {
     setMobileMenuOpen(false)
     try { await authApi.logout() } finally {
+      queryClient.clear()
+      resetAllCounts()
       logout()
       navigate('/login', { replace: true })
     }
@@ -167,8 +187,10 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Reserve slim rail width on mobile so main content never shifts when expanding */}
-      <div className="w-[58px] flex-shrink-0 md:hidden" aria-hidden="true" />
+      {/* Reserve slim rail width on mobile only when classic left sidebar mode is active */}
+      {!isBottomNavMode && (
+        <div className="w-[58px] flex-shrink-0 md:hidden" aria-hidden="true" />
+      )}
 
       {/* Backdrop only when mobile menu is expanded over content */}
       {isDrawerOpen && (
@@ -185,10 +207,11 @@ export function Sidebar() {
         aria-modal={isDrawerOpen ? true : undefined}
         aria-label={isDrawerOpen ? 'Navigation menu' : 'Primary sidebar'}
         className={clsx(
-          'flex flex-col bg-surface-100 border-r border-border-subtle flex-shrink-0',
-          'fixed inset-y-0 left-0 z-50 h-dvh transition-[width] duration-200 ease-out overflow-hidden',
+          isBottomNavMode && !isDrawerOpen ? 'hidden md:flex' : 'flex',
+          'flex-col bg-surface-100 border-r border-border-subtle flex-shrink-0',
+          'fixed inset-y-0 left-0 z-50 h-dvh transition-[width] duration-200 ease-out overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)]',
           isDrawerOpen ? 'w-[min(17.5rem,82dvw)] shadow-2xl' : 'w-[58px]',
-          'md:static md:z-auto md:h-auto md:shadow-none md:overflow-visible',
+          'md:static md:z-auto md:h-auto md:shadow-none md:overflow-visible md:pt-0 md:pb-0 md:pl-0',
           effectiveCollapsed ? 'md:w-[64px]' : 'md:w-[260px]'
         )}
       >
@@ -220,7 +243,11 @@ export function Sidebar() {
               'inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-300 hover:text-white hover:bg-surface-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500 focus-visible:ring-inset flex-shrink-0',
               !effectiveCollapsed && 'ml-auto -mr-1.5'
             )}
-            aria-label={effectiveCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={
+              isMobile
+                ? (effectiveCollapsed ? 'Open navigation menu' : 'Close navigation menu')
+                : (effectiveCollapsed ? 'Expand sidebar' : 'Collapse sidebar')
+            }
             aria-expanded={!effectiveCollapsed}
             aria-controls="app-sidebar"
           >
@@ -340,20 +367,22 @@ export function Sidebar() {
             )
           )}
 
-          <button
-            type="button"
-            onClick={handleLogout}
-            className={clsx(
-              'flex items-center w-full rounded-lg px-2.5 py-2.5 text-sm font-medium text-slate-400 border border-transparent select-none',
-              'hover:text-red-400 hover:bg-red-500/10 transition-colors duration-100',
-              'focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-inset',
-              effectiveCollapsed ? 'justify-center' : 'gap-3'
-            )}
-            aria-label="Sign out"
-          >
-            <LogOut size={18} aria-hidden="true" />
-            {!effectiveCollapsed && <span>Sign Out</span>}
-          </button>
+          {logoutPlacement === 'SIDEBAR' && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className={clsx(
+                'flex items-center w-full rounded-lg px-2.5 py-2.5 text-sm font-medium text-slate-400 border border-transparent select-none',
+                'hover:text-red-400 hover:bg-red-500/10 transition-colors duration-100',
+                'focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-inset',
+                effectiveCollapsed ? 'justify-center' : 'gap-3'
+              )}
+              aria-label="Sign out"
+            >
+              <LogOut size={18} aria-hidden="true" />
+              {!effectiveCollapsed && <span>Sign Out</span>}
+            </button>
+          )}
         </div>
       </aside>
     </>

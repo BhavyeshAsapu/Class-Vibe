@@ -109,6 +109,13 @@ export function PersonalChatsPage() {
     }
   }, [urlChatId])
 
+  // Clear invalid/stale ?chat= deep link once loaded so mobile BOTTOM nav never stays hidden on the list view
+  useEffect(() => {
+    if (isMobile && urlChatId && !isLoading && !chatsError && !urlChat) {
+      setSearchParams({}, { replace: true })
+    }
+  }, [isMobile, urlChatId, isLoading, chatsError, urlChat, setSearchParams])
+
   // Mark active chat as read when opened or when new unread messages arrive while viewing it
   useEffect(() => {
     if (!activeChat) {
@@ -342,6 +349,7 @@ function ChatPanel({
   const { socket } = useSocket()
   const [isOtherTyping, setIsOtherTyping] = useState(false)
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const typingExpireRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const otherId = String(other?._id || other?.id || '')
 
   useEffect(() => {
@@ -349,7 +357,12 @@ function ChatPanel({
 
     const handleTyping = (data: { senderId: string; isTyping: boolean }) => {
       if (String(data.senderId) === otherId) {
-        setIsOtherTyping(Boolean(data.isTyping))
+        if (typingExpireRef.current) clearTimeout(typingExpireRef.current)
+        const typing = Boolean(data.isTyping)
+        setIsOtherTyping(typing)
+        if (typing) {
+          typingExpireRef.current = setTimeout(() => setIsOtherTyping(false), 4000)
+        }
       }
     }
 
@@ -365,7 +378,12 @@ function ChatPanel({
     return () => {
       socket.off('direct:typing', handleTyping)
       socket.off('direct:read', handleRead)
-      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current)
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current)
+        typingTimeoutRef.current = null
+        if (otherId) socket.emit('direct:typing', { recipientId: otherId, isTyping: false })
+      }
+      if (typingExpireRef.current) clearTimeout(typingExpireRef.current)
     }
   }, [socket, otherId, chat._id, queryClient])
 
@@ -387,12 +405,12 @@ function ChatPanel({
   })
 
   const sendMut = useMutation({
-    mutationFn: () => directChatsApi.sendMessage(chat._id, content.trim()),
-    onSuccess: () => {
+    mutationFn: (text: string) => directChatsApi.sendMessage(chat._id, text),
+    onSuccess: (_res, sentText) => {
       isNearBottomRef.current = true
       queryClient.invalidateQueries({ queryKey: ['direct-messages', chat._id] })
       queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
-      setContent('')
+      setContent((prev) => (prev.trim() === sentText ? '' : prev))
       if (socket && otherId) {
         socket.emit('direct:typing', { recipientId: otherId, isTyping: false })
       }
@@ -430,8 +448,9 @@ function ChatPanel({
   }, [msgList.length])
 
   const handleSend = () => {
-    if (!content.trim() || sendMut.isPending) return
-    sendMut.mutate()
+    const text = content.trim()
+    if (!text || sendMut.isPending) return
+    sendMut.mutate(text)
   }
 
   return (
@@ -477,15 +496,17 @@ function ChatPanel({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onOpenProfile(other)}
-          className="btn-secondary btn-sm flex items-center gap-1.5 flex-shrink-0 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0"
-          aria-label="View profile"
-        >
-          <UserIcon size={13} aria-hidden="true" />
-          <span className="hidden sm:inline">View Profile</span>
-        </button>
+        {other && (
+          <button
+            type="button"
+            onClick={() => onOpenProfile(other)}
+            className="btn-secondary btn-sm flex items-center gap-1.5 flex-shrink-0 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0"
+            aria-label="View profile"
+          >
+            <UserIcon size={13} aria-hidden="true" />
+            <span className="hidden sm:inline">View Profile</span>
+          </button>
+        )}
       </div>
 
       {/* Messages */}
@@ -554,7 +575,7 @@ function ChatPanel({
           })
         )}
         {isOtherTyping && (
-          <div className="flex items-center gap-2 text-xs text-cv-400 py-1 pl-1 animate-fadeIn">
+          <div className="flex items-center gap-2 text-xs text-cv-400 py-1 pl-1 animate-fade-in">
             <span className="flex gap-1 items-center">
               <span className="w-1.5 h-1.5 rounded-full bg-cv-400 animate-bounce" style={{ animationDelay: '0ms' }} />
               <span className="w-1.5 h-1.5 rounded-full bg-cv-400 animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -567,7 +588,7 @@ function ChatPanel({
       </div>
 
       {/* Input */}
-      <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-border-subtle flex-shrink-0 bg-surface-100/30">
+      <div className="px-3 sm:px-5 pt-2.5 sm:py-3 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] border-t border-border-subtle flex-shrink-0 bg-surface-100/30">
         {sendMut.isError && (
           <p className="text-xs text-red-400 mb-2" role="alert">
             Failed to send message. Please try again.
@@ -584,8 +605,9 @@ function ChatPanel({
               }
             }}
             placeholder={`Message ${other?.fullName || 'classmate'}…`}
+            aria-label={`Message ${other?.fullName || 'classmate'}`}
             rows={1}
-            className="flex-1 resize-none input text-sm py-2.5 min-h-[44px] sm:min-h-[42px] max-h-28"
+            className="flex-1 resize-none input text-base md:text-sm py-2.5 min-h-[44px] sm:min-h-[42px] max-h-28"
             style={{ scrollbarWidth: 'thin' }}
           />
           <button

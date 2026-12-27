@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Building2, Plus, Pencil, Trash2, X, Check } from 'lucide-react'
+import { Building2, Plus, Pencil, Trash2, X, Check, AlertCircle } from 'lucide-react'
 import { adminApi } from '@/api'
 import { useAuthStore } from '@/store'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -33,9 +33,10 @@ export function AdminOrganizationsPage() {
   const [editId, setEditId]     = useState<string | null>(null)
   const [editName, setEditName] = useState('')
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['admin-orgs-detail'],
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['admin-orgs'],
     queryFn: () => adminApi.getOrganizations() as any,
   })
 
@@ -46,25 +47,37 @@ export function AdminOrganizationsPage() {
   const createMut = useMutation({
     mutationFn: (name: string) => adminApi.createOrganization(name),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-orgs-detail'] })
+      setActionError('')
+      queryClient.invalidateQueries({ queryKey: ['admin-orgs'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] })
       setNewName('')
     },
+    onError: (err: any) => setActionError(err?.response?.data?.error?.message || 'Failed to create organization'),
   })
 
   const renameMut = useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) =>
       adminApi.renameOrganization(id, name),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-orgs-detail'] })
+      setActionError('')
+      queryClient.invalidateQueries({ queryKey: ['admin-orgs'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] })
       setEditId(null)
     },
+    onError: (err: any) => setActionError(err?.response?.data?.error?.message || 'Failed to rename organization'),
   })
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => adminApi.deleteOrganization(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-orgs-detail'] })
+      setActionError('')
+      queryClient.invalidateQueries({ queryKey: ['admin-orgs'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] })
       setConfirmDel(null)
+    },
+    onError: (err: any) => {
+      setConfirmDel(null)
+      setActionError(err?.response?.data?.error?.message || 'Failed to delete organization')
     },
   })
 
@@ -76,14 +89,22 @@ export function AdminOrganizationsPage() {
   const delOrg = orgs.find((o: any) => o._id === confirmDel)
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
-      <h1 className="text-lg font-semibold text-white mb-6">Organization Management</h1>
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+      <h1 className="text-lg font-semibold text-white mb-5 sm:mb-6">Organization Management</h1>
+
+      {actionError && (
+        <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <AlertCircle size={16} className="flex-shrink-0" aria-hidden="true" />
+          <span>{actionError}</span>
+        </div>
+      )}
 
       {/* Create new org */}
-      <div className="card p-4 mb-6">
+      <div className="card p-4 mb-5 sm:mb-6">
         <p className="text-sm font-medium text-slate-300 mb-3">Create Organization</p>
-        <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row gap-2">
           <input
+            aria-label="Organization name"
             className="input flex-1"
             placeholder="Organization name…"
             value={newName}
@@ -91,11 +112,12 @@ export function AdminOrganizationsPage() {
             onKeyDown={(e) => e.key === 'Enter' && newName.trim() && createMut.mutate(newName.trim())}
           />
           <button
-            className="btn-primary btn-sm flex items-center gap-1"
+            type="button"
+            className="btn-primary btn-sm min-h-[42px] sm:min-h-0 flex items-center justify-center gap-1"
             disabled={!newName.trim() || createMut.isPending}
             onClick={() => createMut.mutate(newName.trim())}
           >
-            <Plus size={14} /> Create
+            <Plus size={14} aria-hidden="true" /> Create
           </button>
         </div>
       </div>
@@ -104,6 +126,11 @@ export function AdminOrganizationsPage() {
       {isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-xl" />)}
+        </div>
+      ) : isError ? (
+        <div className="card p-8 text-center space-y-3">
+          <p className="text-sm text-red-400">Failed to load organizations.</p>
+          <button type="button" onClick={() => refetch()} className="btn-secondary btn-sm">Retry</button>
         </div>
       ) : !orgs.length ? (
         <div className="card p-10 text-center">
@@ -147,32 +174,38 @@ export function AdminOrganizationsPage() {
                   {isEditing ? (
                     <>
                       <button
+                        type="button"
                         onClick={() => editName.trim() && renameMut.mutate({ id: org._id, name: editName.trim() })}
                         disabled={!editName.trim() || renameMut.isPending}
                         className="btn-primary btn-xs"
+                        aria-label="Save organization name"
                       >
-                        <Check size={12} />
+                        <Check size={12} aria-hidden="true" />
                       </button>
-                      <button onClick={() => setEditId(null)} className="btn-secondary btn-xs">
-                        <X size={12} />
+                      <button type="button" onClick={() => setEditId(null)} className="btn-secondary btn-xs" aria-label="Cancel rename">
+                        <X size={12} aria-hidden="true" />
                       </button>
                     </>
                   ) : (
                     <>
                       <button
+                        type="button"
                         onClick={() => { setEditId(org._id); setEditName(org.name) }}
                         className="btn-secondary btn-xs"
+                        aria-label={`Rename ${org.name}`}
                         title="Rename"
                       >
-                        <Pencil size={12} />
+                        <Pencil size={12} aria-hidden="true" />
                       </button>
                       {!isAdminOrg && (
                         <button
+                          type="button"
                           onClick={() => setConfirmDel(org._id)}
                           className="btn-danger btn-xs"
+                          aria-label={`Delete ${org.name}`}
                           title="Delete"
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={12} aria-hidden="true" />
                         </button>
                       )}
                     </>

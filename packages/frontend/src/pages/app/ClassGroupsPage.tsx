@@ -133,6 +133,13 @@ export function ClassGroupsPage() {
     }
   }, [urlGroupId])
 
+  // Clear invalid/stale ?group= deep link once loaded so mobile BOTTOM nav never stays hidden on the list view
+  useEffect(() => {
+    if (isMobile && urlGroupId && !groupsLoading && !groupsError && !urlGroup) {
+      setSearchParams({}, { replace: true })
+    }
+  }, [isMobile, urlGroupId, groupsLoading, groupsError, urlGroup, setSearchParams])
+
   // Mark active group as read when opened or when new unread messages arrive while viewing it
   useEffect(() => {
     if (!activeGroup) {
@@ -417,11 +424,11 @@ function GroupChatPanel({
   })
 
   const sendMut = useMutation({
-    mutationFn: () => classGroupsApi.sendMessage(group._id, content.trim()),
-    onSuccess: () => {
+    mutationFn: (text: string) => classGroupsApi.sendMessage(group._id, text),
+    onSuccess: (_res, sentText) => {
       isNearBottomRef.current = true
       queryClient.invalidateQueries({ queryKey: ['group-messages', group._id] })
-      setContent('')
+      setContent((prev) => (prev.trim() === sentText ? '' : prev))
     },
   })
 
@@ -456,8 +463,9 @@ function GroupChatPanel({
   }, [msgList.length])
 
   const handleSend = () => {
-    if (!content.trim() || sendMut.isPending) return
-    sendMut.mutate()
+    const text = content.trim()
+    if (!text || sendMut.isPending) return
+    sendMut.mutate(text)
   }
 
   const myId = user?._id ?? user?.id
@@ -588,7 +596,7 @@ function GroupChatPanel({
       </div>
 
       {/* Input */}
-      <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-border-subtle flex-shrink-0 bg-surface-100/30">
+      <div className="px-3 sm:px-5 pt-2.5 sm:py-3 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] border-t border-border-subtle flex-shrink-0 bg-surface-100/30">
         {sendMut.isError && (
           <p className="text-xs text-red-400 mb-2" role="alert">
             Failed to send message. Please try again.
@@ -605,8 +613,9 @@ function GroupChatPanel({
               }
             }}
             placeholder={`Message ${group.sectionCode}…`}
+            aria-label={`Message ${group.sectionCode}`}
             rows={1}
-            className="flex-1 resize-none input text-sm py-2.5 min-h-[44px] sm:min-h-[42px] max-h-28"
+            className="flex-1 resize-none input text-base md:text-sm py-2.5 min-h-[44px] sm:min-h-[42px] max-h-28"
             style={{ scrollbarWidth: 'thin' }}
           />
           <button

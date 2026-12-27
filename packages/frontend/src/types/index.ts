@@ -43,6 +43,8 @@ export interface User {
   privacySettings: PrivacySettings
   notificationSettings: NotificationSettings
   hasSpaceAccess?: boolean
+  logoutPlacement?: 'SETTINGS' | 'SIDEBAR'
+  mobileNavPlacement?: 'BOTTOM' | 'SIDEBAR'
   helpKarma?: number
   helpfulCount?: number
   createdAt: string

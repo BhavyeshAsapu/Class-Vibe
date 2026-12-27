@@ -201,8 +201,12 @@ const UserSchema = new Schema<IUser>(
     failedLoginAttempts: {
       type: Number,
       default: 0,
+      select: false,
     },
-    lockedUntil: Date,
+    lockedUntil: {
+      type: Date,
+      select: false,
+    },
 
     privacySettings: {
       type: PrivacySettingsSchema,

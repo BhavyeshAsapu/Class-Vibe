@@ -196,9 +196,7 @@ export const usersApi = {
   uploadAvatar: (file: File) => {
     const formData = new FormData()
     formData.append('avatar', file)
-    return api.post('/users/me/avatar', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }).then((r) => extractData(r))
+    return api.post('/users/me/avatar', formData).then((r) => extractData(r))
   },
 
   updateYear: (year: number) =>
@@ -383,6 +381,16 @@ export const adminApi = {
 
   toggleSpaceGlobal: (enabled: boolean) =>
     api.patch('/admin/space/toggle', { enabled }).then((r) => extractData(r)),
+
+  // Global UI settings (logout button placement & mobile navigation bar style)
+  getSettings: () =>
+    api.get('/admin/settings').then((r) => extractData(r)),
+
+  updateLogoutPlacement: (logoutPlacement: 'SETTINGS' | 'SIDEBAR') =>
+    api.patch('/admin/settings/logout-placement', { logoutPlacement }).then((r) => extractData(r)),
+
+  updateMobileNavPlacement: (mobileNavPlacement: 'BOTTOM' | 'SIDEBAR') =>
+    api.patch('/admin/settings/mobile-nav-placement', { mobileNavPlacement }).then((r) => extractData(r)),
 }
 
 // ─── Space API ────────────────────────────────────────────────────────────────

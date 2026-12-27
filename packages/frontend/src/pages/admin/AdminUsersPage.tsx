@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Search, Shield, Trash2, UserCheck, UserX, Filter } from 'lucide-react'
+import { Search, Shield, Trash2, UserCheck, UserX, Filter, AlertCircle } from 'lucide-react'
 import { adminApi } from '@/api'
 import { useAuthStore } from '@/store'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -34,17 +34,22 @@ export function AdminUsersPage() {
   const { user: adminUser } = useAuthStore()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [orgFilter, setOrgFilter] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => () => { if (searchTimerRef.current) clearTimeout(searchTimerRef.current) }, [])
 
   const { data: orgs } = useQuery({
     queryKey: ['admin-orgs'],
     queryFn: () => adminApi.getOrganizations() as any,
   })
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['admin-users', search, orgFilter],
-    queryFn: () => adminApi.getUsers({ search, orgId: orgFilter || undefined }) as any,
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['admin-users', debouncedSearch, orgFilter],
+    queryFn: () => adminApi.getUsers({ search: debouncedSearch, orgId: orgFilter || undefined }) as any,
     placeholderData: (prev: any) => prev,
   })
 
@@ -53,19 +58,35 @@ export function AdminUsersPage() {
 
   const blockMut = useMutation({
     mutationFn: (userId: string) => adminApi.blockUser(userId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
+    onSuccess: () => {
+      setActionError('')
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] })
+    },
+    onError: (err: any) => setActionError(err?.response?.data?.error?.message || 'Failed to block user'),
   })
 
   const unblockMut = useMutation({
     mutationFn: (userId: string) => adminApi.unblockUser(userId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
+    onSuccess: () => {
+      setActionError('')
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] })
+    },
+    onError: (err: any) => setActionError(err?.response?.data?.error?.message || 'Failed to unblock user'),
   })
 
   const deleteMut = useMutation({
     mutationFn: (userId: string) => adminApi.deleteUser(userId),
     onSuccess: () => {
+      setActionError('')
       queryClient.invalidateQueries({ queryKey: ['admin-users'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] })
       setConfirmDelete(null)
+    },
+    onError: (err: any) => {
+      setConfirmDelete(null)
+      setActionError(err?.response?.data?.error?.message || 'Failed to delete user')
     },
   })
 
@@ -77,29 +98,49 @@ export function AdminUsersPage() {
   }
 
   const orgName = (u: any) => {
-    if (typeof u.organization === 'object') return u.organization?.name ?? '—'
-    const found = orgsList.find((o: any) => o._id === u.organization || o._id === u.organizationId)
+    if (typeof u.organization === 'object' && u.organization?.name) return u.organization.name
+    if (typeof u.organizationId === 'object' && u.organizationId?.name) return u.organizationId.name
+    const rawId = u.organizationId?._id ?? u.organizationId ?? u.organization
+    const found = orgsList.find((o: any) => o._id === rawId || o.id === rawId)
     return found?.name ?? '—'
   }
 
+  const myAdminId = adminUser?.id || adminUser?._id
+
   return (
-    <div className="flex-1 overflow-y-auto p-6">
-      <h1 className="text-lg font-semibold text-white mb-6">User Management</h1>
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+      <h1 className="text-lg font-semibold text-white mb-5 sm:mb-6">User Management</h1>
+
+      {actionError && (
+        <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <AlertCircle size={16} className="flex-shrink-0" aria-hidden="true" />
+          <span>{actionError}</span>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex gap-3 mb-4 flex-wrap">
-        <div className="relative flex-1 min-w-48">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+        <div className="relative flex-1 min-w-[200px]">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" aria-hidden="true" />
           <input
-            type="search" className="input pl-9 w-full"
+            type="search"
+            aria-label="Search users by name or email"
+            className="input pl-9 w-full"
             placeholder="Search by name or email…"
-            value={search} onChange={(e) => setSearch(e.target.value)}
+            value={search}
+            onChange={(e) => {
+              const val = e.target.value
+              setSearch(val)
+              if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+              searchTimerRef.current = setTimeout(() => setDebouncedSearch(val.trim()), 300)
+            }}
           />
         </div>
-        <div className="relative min-w-40">
-          <Filter size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+        <div className="relative w-full sm:w-auto sm:min-w-44">
+          <Filter size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" aria-hidden="true" />
           <select
-            className="input pl-9 pr-4 w-full appearance-none"
+            aria-label="Filter users by organization"
+            className="input pl-9 pr-4 w-full"
             value={orgFilter} onChange={(e) => setOrgFilter(e.target.value)}
           >
             <option value="">All Organizations</option>
@@ -114,6 +155,11 @@ export function AdminUsersPage() {
         {isLoading ? (
           <div className="p-4 space-y-3">
             {[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-12 rounded-lg" />)}
+          </div>
+        ) : isError ? (
+          <div className="p-8 text-center space-y-3">
+            <p className="text-sm text-red-400">Failed to load users.</p>
+            <button type="button" onClick={() => refetch()} className="btn-secondary btn-sm">Retry</button>
           </div>
         ) : !users.length ? (
           <div className="p-10 text-center text-sm text-slate-500">No users found</div>
@@ -130,7 +176,7 @@ export function AdminUsersPage() {
             <tbody className="divide-y divide-border-subtle">
               {users.map((u: any) => {
                 const isAdmin = u.role === 'ADMIN'
-                const isSelf = u._id === adminUser?._id || u.id === adminUser?._id
+                const isSelf = u._id === myAdminId || u.id === myAdminId
                 const blocked = u.accountStatus === 'SUSPENDED' || u.accountStatus === 'BLOCKED'
                 return (
                   <tr key={u._id || u.id} className="hover:bg-surface-200 transition-colors">
@@ -171,11 +217,13 @@ export function AdminUsersPage() {
                             </button>
                           )}
                           <button
+                            type="button"
                             onClick={() => setConfirmDelete(u._id || u.id)}
                             className="btn-danger btn-xs"
+                            aria-label={`Delete ${u.fullName}`}
                             title="Delete"
                           >
-                            <Trash2 size={12} />
+                            <Trash2 size={12} aria-hidden="true" />
                           </button>
                         </div>
                       )}

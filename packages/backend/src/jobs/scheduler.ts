@@ -2,27 +2,14 @@ import cron from 'node-cron';
 import { AcademicHelpRequest } from '../models/AcademicHelpRequest';
 import { Notification } from '../models/Notification';
 import { Session } from '../models/Session';
+import { AcademicHelpStatus } from '../types/index';
 import { logger } from '../config/logger';
 
 /**
  * Background jobs for ClassVibe
- * 
- * These provide defense-in-depth alongside MongoDB TTL indexes.
- * MongoDB TTL runs approximately every 60 seconds, so there may be a brief window
- * where expired documents still exist. These jobs provide additional cleanup and enforcement.
  */
 
 export function startBackgroundJobs(): void {
-  // === Message Expiration Cleanup (every 5 minutes) ===
-  // messageService is stubbed — skip legacy message cleanup
-  cron.schedule('*/5 * * * *', async () => {
-    try {
-      // No-op: legacy chat messages removed; ClassGroupMessages don't expire
-    } catch (err) {
-      logger.error('[Job] Message cleanup failed:', err);
-    }
-  });
-
   // === Session Cleanup (every hour) ===
   cron.schedule('0 * * * *', async () => {
     try {
@@ -41,15 +28,16 @@ export function startBackgroundJobs(): void {
   });
 
   // === Academic Help Request Expiration (every 15 minutes) ===
-  // Open requests older than 48 hours auto-cancel
+  // Pending requests older than 48 hours auto-cancel
   cron.schedule('*/15 * * * *', async () => {
     try {
+      const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
       const result = await AcademicHelpRequest.updateMany(
         {
-          status: 'OPEN',
-          expiresAt: { $lt: new Date() },
+          status: AcademicHelpStatus.PENDING,
+          createdAt: { $lt: cutoff },
         },
-        { status: 'CANCELLED' }
+        { status: AcademicHelpStatus.CANCELLED }
       );
       if (result.modifiedCount > 0) {
         logger.info(`[Job] Academic help cleanup: ${result.modifiedCount} requests auto-cancelled`);

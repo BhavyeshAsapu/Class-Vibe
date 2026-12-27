@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { authenticate } from '../middleware/auth';
-import { generalRateLimit } from '../middleware/rateLimiter';
+import { generalRateLimit, messageRateLimit } from '../middleware/rateLimiter';
 import { ClassGroup } from '../models/ClassGroup';
 import { ClassGroupMessage } from '../models/ClassGroupMessage';
 import { ClassGroupRead } from '../models/ClassGroupRead';
@@ -90,6 +90,12 @@ router.get('/:id/members', async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    const member = await isGroupMember(userId, groupId);
+    if (!member) {
+      sendError(res, 403, 'NOT_MEMBER', 'You are not a member of this group');
+      return;
+    }
+
     const members = await getGroupMembers(groupId, userId);
     sendSuccess(res, members);
   } catch (error) {
@@ -123,19 +129,28 @@ router.get('/:id/messages', async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Number(req.query.limit) || 50);
-    const skip = (page - 1) * limit;
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+    const cursor = typeof req.query.cursor === 'string' && req.query.cursor.trim() ? new Date(req.query.cursor) : null;
+    const msgFilter: Record<string, unknown> = { groupId: new Types.ObjectId(groupId) };
+    if (cursor && !Number.isNaN(cursor.getTime())) {
+      msgFilter.createdAt = { $lt: cursor };
+    }
 
-    const [messages, total] = await Promise.all([
-      ClassGroupMessage.find({ groupId: new Types.ObjectId(groupId) })
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const skip = cursor ? 0 : (page - 1) * limit;
+
+    // Fetch newest messages first so active groups never get stuck showing only the oldest 50
+    const [rawMessages, total] = await Promise.all([
+      ClassGroupMessage.find(msgFilter)
         .populate('senderId', 'fullName email profileImageUrl bio year isOnline')
-        .sort({ createdAt: 1 })
+        .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
       ClassGroupMessage.countDocuments({ groupId: new Types.ObjectId(groupId) }),
     ]);
+
+    const messages = rawMessages.reverse();
 
     // Mark this group as read for the user
     ClassGroupRead.findOneAndUpdate(
@@ -155,7 +170,7 @@ router.get('/:id/messages', async (req: Request, res: Response): Promise<void> =
  * POST /api/class-groups/:id/messages
  * Send a message to a group
  */
-router.post('/:id/messages', async (req: Request, res: Response): Promise<void> => {
+router.post('/:id/messages', messageRateLimit, async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = req.user?.id;
     const groupId = String(req.params['id']);
@@ -222,6 +237,12 @@ router.patch('/:id/read', async (req: Request, res: Response): Promise<void> => 
 
     if (!userId || !Types.ObjectId.isValid(groupId)) {
       sendError(res, 400, 'INVALID_REQUEST', 'Invalid request');
+      return;
+    }
+
+    const member = await isGroupMember(userId, groupId);
+    if (!member) {
+      sendError(res, 403, 'NOT_MEMBER', 'You are not a member of this group');
       return;
     }
 

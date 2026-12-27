@@ -27,6 +27,14 @@ export const useAuthStore = create<AuthState>()(
             id: user.id || user._id,
             _id: user._id || user.id,
           }
+          const lp = (user as any).logoutPlacement
+          if (lp === 'SETTINGS' || lp === 'SIDEBAR') {
+            useUIStore.getState().setLogoutPlacement(lp)
+          }
+          const mnp = (user as any).mobileNavPlacement
+          if (mnp === 'BOTTOM' || mnp === 'SIDEBAR') {
+            useUIStore.getState().setMobileNavPlacement(mnp)
+          }
           set({ user: normalizedUser as User, isAuthenticated: true, isLoading: false })
         } else {
           set({ user: null, isAuthenticated: false, isLoading: false })
@@ -47,14 +55,21 @@ export const useAuthStore = create<AuthState>()(
 
 // ─── UI Store ─────────────────────────────────────────────────────────────────
 
+export type LogoutPlacement = 'SETTINGS' | 'SIDEBAR'
+export type MobileNavPlacement = 'BOTTOM' | 'SIDEBAR'
+
 interface UIState {
-  theme:             'dark' | 'light' | 'system'
-  sidebarCollapsed:  boolean
-  mobileMenuOpen:    boolean
-  setTheme:          (theme: 'dark' | 'light' | 'system') => void
-  toggleSidebar:     () => void
+  theme: 'dark' | 'light' | 'system'
+  sidebarCollapsed: boolean
+  mobileMenuOpen: boolean
+  logoutPlacement: LogoutPlacement
+  mobileNavPlacement: MobileNavPlacement
+  setTheme: (theme: 'dark' | 'light' | 'system') => void
+  toggleSidebar: () => void
   setMobileMenuOpen: (open: boolean) => void
-  toggleMobileMenu:  () => void
+  toggleMobileMenu: () => void
+  setLogoutPlacement: (placement: LogoutPlacement) => void
+  setMobileNavPlacement: (placement: MobileNavPlacement) => void
 }
 
 export const useUIStore = create<UIState>()(
@@ -62,7 +77,9 @@ export const useUIStore = create<UIState>()(
     (set) => ({
       theme: 'dark',
       sidebarCollapsed: false,
-      mobileMenuOpen:   false,
+      mobileMenuOpen: false,
+      logoutPlacement: 'SETTINGS',
+      mobileNavPlacement: 'BOTTOM',
 
       setTheme: (theme) => {
         set({ theme })
@@ -80,8 +97,20 @@ export const useUIStore = create<UIState>()(
 
       toggleMobileMenu: () =>
         set((s) => ({ mobileMenuOpen: !s.mobileMenuOpen })),
+
+      setLogoutPlacement: (logoutPlacement) => set({ logoutPlacement }),
+
+      setMobileNavPlacement: (mobileNavPlacement) => set({ mobileNavPlacement }),
     }),
-    { name: 'cv-ui', partialize: (s) => ({ theme: s.theme, sidebarCollapsed: s.sidebarCollapsed }) }
+    {
+      name: 'cv-ui',
+      partialize: (s) => ({
+        theme: s.theme,
+        sidebarCollapsed: s.sidebarCollapsed,
+        logoutPlacement: s.logoutPlacement,
+        mobileNavPlacement: s.mobileNavPlacement,
+      }),
+    }
   )
 )
 
@@ -98,6 +127,7 @@ interface NotificationState {
   setAcademicHelpUnreadCount: (count: number) => void
   incrementUnread: () => void
   decrementUnread: () => void
+  resetAllCounts: () => void
 }
 
 export const useNotificationStore = create<NotificationState>((set) => ({
@@ -111,6 +141,7 @@ export const useNotificationStore = create<NotificationState>((set) => ({
   setAcademicHelpUnreadCount: (academicHelpUnreadCount) => set({ academicHelpUnreadCount }),
   incrementUnread: () => set((s) => ({ unreadCount: s.unreadCount + 1 })),
   decrementUnread: () => set((s) => ({ unreadCount: Math.max(0, s.unreadCount - 1) })),
+  resetAllCounts: () => set({ unreadCount: 0, groupUnreadCount: 0, directUnreadCount: 0, academicHelpUnreadCount: 0 }),
 }))
 
 // ─── Online Users Store ───────────────────────────────────────────────────────

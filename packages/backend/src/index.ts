@@ -8,10 +8,11 @@ import compression from 'compression';
 import morgan from 'morgan';
 
 import { config, getAllowedOrigins, isOriginAllowed } from './config/env';
+import mongoose from 'mongoose';
 import { connectDatabase, getDatabaseStatus } from './config/database';
-import { connectRedis, getRedisStatus } from './config/redis';
+import { connectRedis, disconnectRedis, getRedisStatus } from './config/redis';
 import { logger } from './config/logger';
-import { createWebSocketServer } from './websocket/socketServer';
+import { createWebSocketServer, getIO } from './websocket/socketServer';
 import { startBackgroundJobs } from './jobs/scheduler';
 import { sendError } from './utils/response';
 import { ensureInitialAdmin } from './services/organizationService';
@@ -86,6 +87,18 @@ const corsOptions: cors.CorsOptions = {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 
+// ── CSRF Origin Guard for State-Changing Requests ────────────────────────────
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const origin = req.headers.origin;
+  if (origin && !isOriginAllowed(origin)) {
+    logger.warn('Blocked cross-origin mutating request', { origin, method: req.method, path: req.path });
+    sendError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin request denied');
+    return;
+  }
+  next();
+});
+
 // ── Body Parsing ──────────────────────────────────────────────────────────────
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
@@ -154,10 +167,25 @@ app.use('*', (req, res) => {
 });
 
 // ── Global Error Handler ──────────────────────────────────────────────────────
-app.use((err: Error, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+  if (err?.type === 'entity.parse.failed' || (err instanceof SyntaxError && 'body' in err)) {
+    sendError(res, 400, 'INVALID_JSON', 'Invalid JSON request body');
+    return;
+  }
+  if (err?.code === 'LIMIT_FILE_SIZE') {
+    sendError(res, 413, 'FILE_TOO_LARGE', 'Uploaded file exceeds the 5 MB limit');
+    return;
+  }
+  if (err?.message === 'Only image files are allowed') {
+    sendError(res, 400, 'INVALID_FILE_TYPE', err.message);
+    return;
+  }
   logger.error('Unhandled error:', {
-    error: err.message,
-    stack: config.NODE_ENV !== 'production' ? err.stack : undefined,
+    error: err?.message || String(err),
+    stack: config.NODE_ENV !== 'production' ? err?.stack : undefined,
     path: req.path,
     method: req.method,
   });
@@ -196,13 +224,28 @@ async function startServer(): Promise<void> {
       logger.info(`🔗 Health: http://localhost:${config.PORT}/health`);
     });
 
-    process.on('SIGTERM', async () => {
-      logger.info('SIGTERM received — graceful shutdown');
-      httpServer.close(() => {
-        logger.info('HTTP server closed');
+    let shuttingDown = false;
+    const shutdown = async (signal: string) => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      logger.info(`${signal} received — graceful shutdown`);
+      const forceTimer = setTimeout(() => process.exit(1), 10_000);
+      forceTimer.unref();
+      try {
+        getIO()?.close();
+        await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+        await mongoose.connection.close().catch(() => {});
+        await disconnectRedis().catch(() => {});
+        logger.info('Graceful shutdown complete');
         process.exit(0);
-      });
-    });
+      } catch (err) {
+        logger.error('Error during shutdown', { err });
+        process.exit(1);
+      }
+    };
+
+    process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
+    process.once('SIGINT', () => { void shutdown('SIGINT'); });
   } catch (error) {
     logger.error('Failed to start server:', error);
     process.exit(1);

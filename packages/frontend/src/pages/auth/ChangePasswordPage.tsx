@@ -29,9 +29,9 @@ export function ChangePasswordPage() {
     try {
       await authApi.changePassword(data)
       // Update user to clear mustChangePassword flag
-      const updated = await authApi.me()
-      setUser(updated as any)
-      navigate('/dashboard', { replace: true })
+      const updated: any = await authApi.me()
+      setUser(updated)
+      navigate(updated?.role === 'ADMIN' ? '/admin' : '/dashboard', { replace: true })
     } catch (err: any) {
       setServerError(err.response?.data?.error?.message || 'Failed to change password')
     }
@@ -40,7 +40,7 @@ export function ChangePasswordPage() {
   const isRequired = Boolean(user?.mustChangePassword)
 
   return (
-    <div className="min-h-screen bg-surface-0 flex items-center justify-center p-4">
+    <div className="min-h-dvh bg-surface-0 flex items-center justify-center p-4">
       <div className="w-full max-w-md card p-6 shadow-cv-lg">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-amber-900/60 border border-amber-600/40 flex items-center justify-center">
@@ -92,7 +92,13 @@ export function ChangePasswordPage() {
           {!isRequired && (
             <button
               type="button"
-              onClick={() => navigate(-1)}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.history.length > 1) {
+                  navigate(-1)
+                } else {
+                  navigate(user?.role === 'ADMIN' ? '/admin/settings' : '/settings')
+                }
+              }}
               className="btn-secondary w-full mt-2"
             >
               Cancel

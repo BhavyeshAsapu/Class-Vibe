@@ -1,20 +1,33 @@
 import { useState, useRef } from 'react'
+import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { User, Mail, Building2, GraduationCap, Edit2, Check, X, Camera, Loader2, BookOpen } from 'lucide-react'
-import { useAuthStore } from '@/store'
+import { User, Mail, Building2, GraduationCap, Edit2, Check, X, Camera, Loader2, BookOpen, Settings, ArrowLeft, AlertCircle } from 'lucide-react'
+import { useAuthStore, useUIStore, useNotificationStore } from '@/store'
 import { usersApi, resolveAssetUrl } from '@/api'
-import { Skeleton } from '@/components/ui/Skeleton'
 
 const YEAR_LABELS: Record<number, string> = { 1: '1st Year', 2: '2nd Year', 3: '3rd Year', 4: '4th Year' }
 
 export function ProfilePage() {
+  const { userId: paramUserId } = useParams<{ userId?: string }>()
+  const navigate = useNavigate()
   const { user: currentUser, setUser } = useAuthStore()
+  const mobileNavPlacement = useUIStore((s) => s.mobileNavPlacement)
+  const academicHelpUnreadCount = useNotificationStore((s) => s.academicHelpUnreadCount)
   const queryClient = useQueryClient()
+  const myId = currentUser?.id || currentUser?._id
+  const viewingOther = Boolean(paramUserId && myId && paramUserId !== myId)
+
+  const { data: viewedProfile, isLoading: viewedLoading, isError: viewedError } = useQuery<any>({
+    queryKey: ['user-profile', paramUserId],
+    queryFn: () => usersApi.getProfile(paramUserId!),
+    enabled: viewingOther,
+  })
 
   const [editingName, setEditingName] = useState(false)
   const [editingYear, setEditingYear] = useState(false)
   const [editingBio,  setEditingBio]  = useState(false)
   const [editingDept, setEditingDept] = useState(false)
+  const [profileError, setProfileError] = useState('')
 
   const [draftName, setDraftName] = useState(currentUser?.fullName ?? '')
   const [draftYear, setDraftYear] = useState<number>(currentUser?.year ?? 4)
@@ -22,21 +35,27 @@ export function ProfilePage() {
   const [draftDept, setDraftDept] = useState(currentUser?.department ?? '')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const onMutError = (fallback: string) => (err: any) => {
+    setProfileError(err?.response?.data?.error?.message || fallback)
+  }
+
   const uploadAvatarMut = useMutation({
     mutationFn: (file: File) => usersApi.uploadAvatar(file),
     onSuccess: (res: any) => {
+      setProfileError('')
       setUser({ ...currentUser!, profileImageUrl: res.profileImageUrl })
-      queryClient.invalidateQueries({ queryKey: ['me'] })
     },
+    onError: onMutError('Failed to upload profile picture'),
   })
 
   const deptMut = useMutation({
     mutationFn: (department: string) => usersApi.updateProfile({ department }),
     onSuccess: (updated: any) => {
+      setProfileError('')
       setUser({ ...currentUser!, department: updated.department ?? draftDept })
-      queryClient.invalidateQueries({ queryKey: ['me'] })
       setEditingDept(false)
     },
+    onError: onMutError('Failed to update department'),
   })
 
   const handleAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -49,34 +68,100 @@ export function ProfilePage() {
   const nameMut = useMutation({
     mutationFn: (fullName: string) => usersApi.updateProfile({ fullName }),
     onSuccess: (updated: any) => {
+      setProfileError('')
       setUser({ ...currentUser!, fullName: updated.fullName ?? draftName })
-      queryClient.invalidateQueries({ queryKey: ['me'] })
       setEditingName(false)
     },
+    onError: onMutError('Failed to update name'),
   })
 
   const yearMut = useMutation({
     mutationFn: (year: number) => usersApi.updateYear(year),
     onSuccess: (updated: any) => {
+      setProfileError('')
       setUser({ ...currentUser!, year: updated.year ?? draftYear })
-      // Invalidate timetable/groups so they refresh with new year
+      // Invalidate timetable/groups/help so they refresh with new year
       queryClient.invalidateQueries({ queryKey: ['my-timetable'] })
       queryClient.invalidateQueries({ queryKey: ['class-groups'] })
-      queryClient.invalidateQueries({ queryKey: ['me'] })
+      queryClient.invalidateQueries({ queryKey: ['academic-help'] })
+      queryClient.invalidateQueries({ queryKey: ['help-students'] })
       setEditingYear(false)
     },
+    onError: onMutError('Failed to update academic year'),
   })
 
   const bioMut = useMutation({
     mutationFn: (bio: string) => usersApi.updateProfile({ bio }),
     onSuccess: (updated: any) => {
+      setProfileError('')
       setUser({ ...currentUser!, bio: updated.bio ?? draftBio })
-      queryClient.invalidateQueries({ queryKey: ['me'] })
       setEditingBio(false)
     },
+    onError: onMutError('Failed to update bio'),
   })
 
   if (!currentUser) return null
+
+  if (viewingOther) {
+    const otherOrg =
+      typeof viewedProfile?.organizationId === 'object'
+        ? viewedProfile.organizationId?.name
+        : '—'
+    const otherYear = viewedProfile?.year ?? viewedProfile?.currentYear
+    return (
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="btn-secondary btn-sm inline-flex items-center gap-1.5 mb-4"
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Back</span>
+          </button>
+          {viewedLoading ? (
+            <div className="card p-6 text-center text-sm text-slate-400">
+              <Loader2 size={20} className="animate-spin mx-auto mb-2" aria-hidden="true" />
+              Loading profile…
+            </div>
+          ) : viewedError || !viewedProfile ? (
+            <div className="card p-6 text-center text-sm text-red-400">
+              Profile not found or unavailable.
+            </div>
+          ) : (
+            <div className="card p-5 sm:p-6 space-y-4">
+              <div className="flex items-center gap-4">
+                {viewedProfile.profileImageUrl ? (
+                  <img
+                    src={resolveAssetUrl(viewedProfile.profileImageUrl)}
+                    alt={viewedProfile.fullName}
+                    className="w-16 h-16 rounded-full object-cover border border-border-default flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-full bg-cv-800 flex items-center justify-center text-xl font-bold text-cv-300 border border-border-default flex-shrink-0">
+                    {(viewedProfile.fullName || 'U').charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h1 className="text-lg font-semibold text-white break-words">{viewedProfile.fullName}</h1>
+                  <p className="text-xs text-slate-400 truncate">{viewedProfile.email}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {otherOrg}{otherYear ? ` · Year ${otherYear}` : ''}
+                  </p>
+                </div>
+              </div>
+              {viewedProfile.department && (
+                <p className="text-xs text-slate-300">Department: {viewedProfile.department}</p>
+              )}
+              {viewedProfile.bio && (
+                <p className="text-sm text-slate-300 whitespace-pre-wrap break-words">{viewedProfile.bio}</p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   const orgName =
     typeof currentUser.organization === 'object'
@@ -87,7 +172,53 @@ export function ProfilePage() {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-4 sm:py-8">
+        {/* Mobile top action bar (Instagram-style bottom nav mode): Academic Help (2nd right) & Settings (rightmost) */}
+        {mobileNavPlacement === 'BOTTOM' && (
+          <div className="md:hidden flex items-center justify-between gap-2 mb-3">
+            <span className="text-base font-semibold text-white truncate">Profile</span>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <Link
+                to="/academic-help"
+                aria-label={academicHelpUnreadCount > 0 ? `Academic Help (${academicHelpUnreadCount} unread)` : 'Academic Help'}
+                title="Academic Help"
+                className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl bg-surface-100 border border-border-subtle text-slate-300 hover:text-white hover:bg-surface-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500"
+              >
+                <GraduationCap size={20} aria-hidden="true" />
+                {academicHelpUnreadCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-cv-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none shadow-sm"
+                  >
+                    {academicHelpUnreadCount > 99 ? '99+' : academicHelpUnreadCount}
+                  </span>
+                )}
+              </Link>
+              <Link
+                to="/settings"
+                aria-label="Settings"
+                title="Settings"
+                className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-surface-100 border border-border-subtle text-slate-300 hover:text-white hover:bg-surface-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500"
+              >
+                <Settings size={20} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Error Banner */}
+        {profileError && (
+          <div role="alert" className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle size={15} className="flex-shrink-0" aria-hidden="true" />
+              <span className="break-words">{profileError}</span>
+            </div>
+            <button type="button" onClick={() => setProfileError('')} aria-label="Dismiss error" className="text-red-400 hover:text-white flex-shrink-0">
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {/* Profile header */}
         <div className="card p-4 sm:p-6 mb-4 sm:mb-5">
           {/* Avatar with Upload */}

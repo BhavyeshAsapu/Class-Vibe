@@ -15,6 +15,7 @@ const OrganizationSchema = new Schema<IOrganization>(
       required:  true,
       trim:      true,
       maxlength: 200,
+      unique:    true,
       index:     true,
     },
     isActive: {

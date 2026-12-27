@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Send, Users, Building2, User, Search, CheckCircle,
-  AlertTriangle, Clock, Shield, Bell, Check, X, RefreshCw,
+  AlertCircle, Clock, Shield, Bell, X, RefreshCw,
 } from 'lucide-react'
 import { formatDistanceToNow, parseISO } from 'date-fns'
 import { adminApi } from '@/api'
@@ -21,6 +21,7 @@ export function AdminSendNotificationsPage() {
 
   // Student search
   const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [selectedStudent, setSelectedStudent] = useState<any | null>(null)
 
   // Notification form
@@ -28,19 +29,27 @@ export function AdminSendNotificationsPage() {
   const [body, setBody] = useState('')
   const [isSecurity, setIsSecurity] = useState(false)
   const [successMsg, setSuccessMsg] = useState('')
+  const [errorMsg, setErrorMsg] = useState('')
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Fetch organizations
+  useEffect(() => () => {
+    if (successTimerRef.current) clearTimeout(successTimerRef.current)
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+  }, [])
+
+  // Fetch organizations (shared key with AdminOrganizationsPage / AdminUsersPage)
   const { data: orgsData } = useQuery({
-    queryKey: ['admin-organizations-list'],
+    queryKey: ['admin-orgs'],
     queryFn: () => adminApi.getOrganizations() as any,
   })
   const orgs: any[] = Array.isArray(orgsData) ? orgsData : (orgsData?.organizations ?? [])
 
-  // Student live search
+  // Student live search (debounced)
   const { data: searchResults, isFetching: isSearching } = useQuery({
-    queryKey: ['admin-search-students', searchQuery],
-    queryFn: () => adminApi.searchStudents(searchQuery) as any,
-    enabled: targetMode === 'STUDENT' && searchQuery.trim().length >= 2 && !selectedStudent,
+    queryKey: ['admin-search-students', debouncedQuery],
+    queryFn: () => adminApi.searchStudents(debouncedQuery) as any,
+    enabled: targetMode === 'STUDENT' && debouncedQuery.trim().length >= 2 && !selectedStudent,
   })
   const students: any[] = Array.isArray(searchResults) ? searchResults : []
 
@@ -52,6 +61,11 @@ export function AdminSendNotificationsPage() {
         ? 'ALL_ORGANIZATIONS'
         : 'ORGANIZATION'
 
+  const canCount =
+    targetType === 'ALL_ORGANIZATIONS' ||
+    (targetType === 'ORGANIZATION' && Boolean(selectedOrgId)) ||
+    (targetType === 'USER' && Boolean(selectedStudent?._id))
+
   const { data: countData, isLoading: countLoading } = useQuery({
     queryKey: ['admin-recipient-count', targetType, selectedOrgId, selectedStudent?._id],
     queryFn: () =>
@@ -60,8 +74,9 @@ export function AdminSendNotificationsPage() {
         organizationId: targetType === 'ORGANIZATION' ? selectedOrgId : undefined,
         userId: targetType === 'USER' ? selectedStudent?._id : undefined,
       }) as any,
+    enabled: canCount,
   })
-  const estimatedCount = typeof countData?.count === 'number' ? countData.count : null
+  const estimatedCount = canCount && typeof countData?.count === 'number' ? countData.count : null
 
   // History query
   const { data: historyData, isLoading: historyLoading, refetch: refetchHistory, isFetching: historyFetching } = useQuery({
@@ -82,6 +97,7 @@ export function AdminSendNotificationsPage() {
         isSecurity,
       }),
     onSuccess: (res: any) => {
+      setErrorMsg('')
       queryClient.invalidateQueries({ queryKey: ['admin-notifications-history'] })
       queryClient.invalidateQueries({ queryKey: ['admin-recipient-count'] })
       setTitle('')
@@ -89,8 +105,14 @@ export function AdminSendNotificationsPage() {
       setIsSecurity(false)
       setSelectedStudent(null)
       setSearchQuery('')
+      setDebouncedQuery('')
       setSuccessMsg(res?.message || 'Notification sent successfully!')
-      setTimeout(() => setSuccessMsg(''), 6000)
+      if (successTimerRef.current) clearTimeout(successTimerRef.current)
+      successTimerRef.current = setTimeout(() => setSuccessMsg(''), 6000)
+    },
+    onError: (err: any) => {
+      setSuccessMsg('')
+      setErrorMsg(err?.response?.data?.error?.message || 'Failed to send notification')
     },
   })
 
@@ -104,12 +126,12 @@ export function AdminSendNotificationsPage() {
     !sendMutation.isPending
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 max-w-6xl mx-auto space-y-8">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6 max-w-6xl mx-auto w-full space-y-6 sm:space-y-8">
       {/* Page Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
-            <Send size={22} className="text-cv-400" />
+          <h1 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2.5">
+            <Send size={20} className="text-cv-400 flex-shrink-0" aria-hidden="true" />
             <span>Send Notifications</span>
           </h1>
           <p className="text-xs text-slate-400 mt-1">
@@ -118,26 +140,41 @@ export function AdminSendNotificationsPage() {
         </div>
       </div>
 
+      {/* Error Banner */}
+      {errorMsg && (
+        <div role="alert" className="p-3.5 sm:p-4 bg-red-500/15 border border-red-500/30 rounded-xl text-red-300 text-sm flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AlertCircle size={18} className="text-red-400 flex-shrink-0" aria-hidden="true" />
+            <span className="break-words">{errorMsg}</span>
+          </div>
+          <button type="button" onClick={() => setErrorMsg('')} aria-label="Dismiss error" className="text-red-400 hover:text-white flex-shrink-0">
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Success Notification Banner */}
       {successMsg && (
-        <div className="p-4 bg-emerald-500/15 border border-emerald-500/30 rounded-xl text-emerald-300 text-sm flex items-center justify-between gap-3 shadow-sm animate-in fade-in duration-200">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle size={18} className="text-emerald-400 flex-shrink-0" />
-            <span>{successMsg}</span>
+        <div role="status" className="p-3.5 sm:p-4 bg-emerald-500/15 border border-emerald-500/30 rounded-xl text-emerald-300 text-sm flex items-center justify-between gap-3 shadow-sm animate-fade-in">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CheckCircle size={18} className="text-emerald-400 flex-shrink-0" aria-hidden="true" />
+            <span className="break-words">{successMsg}</span>
           </div>
           <button
+            type="button"
             onClick={() => setSuccessMsg('')}
-            className="text-emerald-400 hover:text-white transition-colors"
+            aria-label="Dismiss notification"
+            className="text-emerald-400 hover:text-white transition-colors flex-shrink-0"
           >
-            <X size={16} />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       )}
 
       {/* Main Grid: Composer & History */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* Left Column: Composer Form (7 cols) */}
-        <div className="lg:col-span-7 card p-6 space-y-6">
+        <div className="lg:col-span-7 card p-4 sm:p-6 space-y-5 sm:space-y-6">
           <div className="border-b border-border-subtle pb-4">
             <h2 className="text-sm font-semibold text-white">Compose Notification</h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -150,7 +187,7 @@ export function AdminSendNotificationsPage() {
             <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
               1. Target Audience
             </label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => {
@@ -203,8 +240,8 @@ export function AdminSendNotificationsPage() {
 
           {/* Target Audience Controls */}
           {targetMode === 'ORGANIZATIONS' ? (
-            <div className="p-4 bg-surface-200/60 rounded-xl border border-border-subtle space-y-3.5">
-              <div className="flex gap-4">
+            <div className="p-3.5 sm:p-4 bg-surface-200/60 rounded-xl border border-border-subtle space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-4">
                 <label className="flex items-center gap-2 text-xs font-medium text-slate-200 cursor-pointer">
                   <input
                     type="radio"
@@ -266,8 +303,14 @@ export function AdminSendNotificationsPage() {
                   <Search size={15} className="absolute left-3 top-2.5 text-slate-500" />
                   <input
                     type="text"
+                    aria-label="Search student by name or email"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setSearchQuery(val)
+                      if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+                      searchTimerRef.current = setTimeout(() => setDebouncedQuery(val.trim()), 300)
+                    }}
                     placeholder="e.g. John Doe, student@campus.edu…"
                     className="input w-full pl-9 text-xs"
                     autoFocus
@@ -291,7 +334,7 @@ export function AdminSendNotificationsPage() {
                               setSelectedStudent(st)
                               setSearchQuery('')
                             }}
-                            className="w-full flex items-center justify-between p-2.5 text-left hover:bg-surface-200 transition-colors"
+                            className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 text-left hover:bg-surface-200 transition-colors"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <div className="w-8 h-8 rounded-full bg-surface-100 border border-border-subtle flex items-center justify-center text-xs font-bold text-slate-200 flex-shrink-0">
@@ -302,8 +345,8 @@ export function AdminSendNotificationsPage() {
                                 <p className="text-2xs text-slate-400 truncate">{st.email}</p>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2 flex-shrink-0">
-                              <span className="badge badge-default text-2xs">{st.organizationName}</span>
+                            <div className="flex items-center gap-1.5 flex-wrap sm:flex-shrink-0 pl-10 sm:pl-0">
+                              <span className="badge badge-default text-2xs max-w-full truncate">{st.organizationName}</span>
                               <span className="badge badge-primary text-2xs">Year {st.year}</span>
                             </div>
                           </button>
@@ -314,7 +357,7 @@ export function AdminSendNotificationsPage() {
                 </div>
               ) : (
                 /* Selected Student Card */
-                <div className="p-3 bg-cv-950/40 border border-cv-500/40 rounded-xl flex items-center justify-between gap-3">
+                <div className="p-3 bg-cv-950/40 border border-cv-500/40 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-9 h-9 rounded-full bg-cv-500/20 border border-cv-500/40 flex items-center justify-center text-sm font-bold text-cv-300 flex-shrink-0">
                       {(selectedStudent.fullName || 'S').charAt(0).toUpperCase()}
@@ -324,15 +367,16 @@ export function AdminSendNotificationsPage() {
                       <p className="text-2xs text-cv-300 truncate">{selectedStudent.email}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <span className="badge badge-default text-2xs">{selectedStudent.organizationName}</span>
+                  <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
+                    <span className="badge badge-default text-2xs max-w-full truncate">{selectedStudent.organizationName}</span>
                     <button
                       type="button"
                       onClick={() => setSelectedStudent(null)}
-                      className="p-1 hover:bg-surface-300 rounded-lg text-slate-400 hover:text-white transition-colors"
+                      className="p-1.5 hover:bg-surface-300 rounded-lg text-slate-400 hover:text-white transition-colors"
+                      aria-label="Select different student"
                       title="Select different student"
                     >
-                      <X size={15} />
+                      <X size={15} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -365,13 +409,14 @@ export function AdminSendNotificationsPage() {
 
             <div>
               <div className="flex justify-between items-center mb-1">
-                <label className="text-xs font-medium text-slate-300">Title</label>
-                <span className="text-2xs text-slate-500">{title.length}/150</span>
+                <label htmlFor="admin-notif-title" className="text-xs font-medium text-slate-300">Title</label>
+                <span className="text-2xs text-slate-500">{title.length}/120</span>
               </div>
               <input
+                id="admin-notif-title"
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value.slice(0, 150))}
+                onChange={(e) => setTitle(e.target.value.slice(0, 120))}
                 placeholder="e.g. Campus Holiday Schedule, Exam Registration Reminder…"
                 className="input w-full text-xs"
               />
@@ -379,10 +424,11 @@ export function AdminSendNotificationsPage() {
 
             <div>
               <div className="flex justify-between items-center mb-1">
-                <label className="text-xs font-medium text-slate-300">Message / Body</label>
+                <label htmlFor="admin-notif-body" className="text-xs font-medium text-slate-300">Message / Body</label>
                 <span className="text-2xs text-slate-500">{body.length}/500</span>
               </div>
               <textarea
+                id="admin-notif-body"
                 value={body}
                 onChange={(e) => setBody(e.target.value.slice(0, 500))}
                 placeholder="Write the notification message displayed to students…"

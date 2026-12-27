@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useId } from 'react'
-import { Link } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
-import { Settings, Shield, Bell, Lock, CheckCircle, AlertCircle, Loader2 } from 'lucide-react'
-import { useAuthStore } from '@/store'
+import { Link, useNavigate } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Settings, Shield, Bell, Lock, LogOut, CheckCircle, AlertCircle, Loader2, ArrowLeft } from 'lucide-react'
+import { useAuthStore, useUIStore, useNotificationStore } from '@/store'
 import { usersApi, authApi } from '@/api'
 
 const DEFAULT_PRIVACY = {
@@ -24,10 +24,28 @@ const DEFAULT_NOTIFS = {
 }
 
 export function SettingsPage() {
-  const { user, setUser } = useAuthStore()
+  const { user, setUser, logout } = useAuthStore()
+  const logoutPlacement = useUIStore((s) => s.logoutPlacement)
+  const mobileNavPlacement = useUIStore((s) => s.mobileNavPlacement)
+  const resetAllCounts = useNotificationStore((s) => s.resetAllCounts)
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [success, setSuccess] = useState('')
   const [error, setError] = useState('')
+  const [loggingOut, setLoggingOut] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const handleLogout = async () => {
+    setLoggingOut(true)
+    try {
+      await authApi.logout()
+    } finally {
+      queryClient.clear()
+      resetAllCounts()
+      logout()
+      navigate('/login', { replace: true })
+    }
+  }
 
   const clearTimer = () => {
     if (timerRef.current) {
@@ -102,6 +120,16 @@ export function SettingsPage() {
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         <h1 className="text-lg sm:text-xl font-semibold text-white flex items-center gap-2 mb-5 sm:mb-6">
+          {mobileNavPlacement === 'BOTTOM' && (
+            <button
+              type="button"
+              onClick={() => navigate('/profile')}
+              aria-label="Back to Profile"
+              className="md:hidden inline-flex items-center justify-center w-10 h-10 -ml-2 rounded-lg text-slate-300 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500"
+            >
+              <ArrowLeft size={20} aria-hidden="true" />
+            </button>
+          )}
           <Settings size={20} className="text-cv-400 flex-shrink-0" aria-hidden="true" />
           <span>Settings</span>
         </h1>
@@ -189,7 +217,7 @@ export function SettingsPage() {
         </div>
 
         {/* Security */}
-        <div className="card p-4 sm:p-5">
+        <div className="card p-4 sm:p-5 mb-4 sm:mb-5">
           <h2 className="text-sm font-semibold text-slate-300 flex items-center gap-2 mb-3">
             <Lock size={15} className="text-cv-400 flex-shrink-0" aria-hidden="true" />
             <span>Security</span>
@@ -200,6 +228,34 @@ export function SettingsPage() {
           >
             <Lock size={14} aria-hidden="true" /> Change password
           </Link>
+        </div>
+
+        {/* Account / Sign Out */}
+        <div className="card p-4 sm:p-5">
+          <h2 className="text-sm font-semibold text-slate-300 flex items-center gap-2 mb-3">
+            <LogOut size={15} className="text-red-400 flex-shrink-0" aria-hidden="true" />
+            <span>Account</span>
+          </h2>
+          {logoutPlacement === 'SETTINGS' ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="btn-danger w-full min-h-[44px] sm:min-h-0 flex items-center justify-center gap-2"
+            >
+              {loggingOut ? (
+                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <LogOut size={15} aria-hidden="true" />
+              )}
+              <span>{loggingOut ? 'Signing out…' : 'Sign Out'}</span>
+            </button>
+          ) : (
+            <p className="text-xs sm:text-sm text-slate-400">
+              Sign Out is currently placed in the sidebar menu
+              {mobileNavPlacement === 'BOTTOM' ? ' (on mobile, tap the 3-dots menu at the top-left of Dashboard).' : '.'}
+            </p>
+          )}
         </div>
       </div>
     </div>

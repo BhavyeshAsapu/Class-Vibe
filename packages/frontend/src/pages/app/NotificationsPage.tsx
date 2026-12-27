@@ -2,11 +2,11 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Bell, CheckCheck, Shield, MessageSquare, UserPlus, BookOpen,
-  CheckCircle, XCircle, GraduationCap, Users, Megaphone,
+  CheckCircle, XCircle, GraduationCap, Users, Megaphone, ArrowLeft,
 } from 'lucide-react'
 import { formatDistanceToNow, parseISO } from 'date-fns'
 import { notificationsApi } from '@/api'
-import { useNotificationStore } from '@/store'
+import { useNotificationStore, useUIStore } from '@/store'
 import type { Notification } from '@/types'
 import { Skeleton } from '@/components/ui/Skeleton'
 
@@ -29,8 +29,9 @@ export function NotificationsPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { setUnreadCount } = useNotificationStore()
+  const mobileNavPlacement = useUIStore((s) => s.mobileNavPlacement)
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['notifications'],
     queryFn: () => notificationsApi.getAll() as any,
   })
@@ -73,6 +74,16 @@ export function NotificationsPage() {
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 sm:mb-6">
           <h1 className="text-lg sm:text-xl font-semibold text-white flex items-center gap-2 min-w-0">
+            {mobileNavPlacement === 'BOTTOM' && (
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                aria-label="Back to Dashboard"
+                className="md:hidden inline-flex items-center justify-center w-10 h-10 -ml-2 rounded-lg text-slate-300 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500"
+              >
+                <ArrowLeft size={20} aria-hidden="true" />
+              </button>
+            )}
             <Bell size={20} className="text-cv-400 flex-shrink-0" aria-hidden="true" />
             <span className="truncate">Notifications</span>
           </h1>
@@ -94,6 +105,14 @@ export function NotificationsPage() {
             {[1, 2, 3, 4, 5].map((i) => (
               <Skeleton key={i} className="h-16 rounded-xl" />
             ))}
+          </div>
+        ) : isError ? (
+          <div className="card p-8 sm:p-10 text-center space-y-3">
+            <Bell size={32} className="text-red-400/70 mx-auto" aria-hidden="true" />
+            <p className="text-sm text-red-400">Failed to load notifications.</p>
+            <button type="button" onClick={() => refetch()} className="btn-secondary btn-sm">
+              Retry
+            </button>
           </div>
         ) : notifications.length === 0 ? (
           <div className="card p-8 sm:p-10 text-center">
@@ -164,7 +183,14 @@ export function NotificationsPage() {
                     </div>
                     <p className="text-xs text-slate-300 mt-1 whitespace-pre-wrap break-words">{notif.body}</p>
                     <p className="text-2xs text-slate-500 mt-1.5">
-                      {formatDistanceToNow(parseISO(notif.createdAt), { addSuffix: true })}
+                      {(() => {
+                        try {
+                          const d = parseISO(notif.createdAt)
+                          return Number.isNaN(d.getTime()) ? '' : formatDistanceToNow(d, { addSuffix: true })
+                        } catch {
+                          return ''
+                        }
+                      })()}
                     </p>
                   </div>
                   {!notif.isRead && (

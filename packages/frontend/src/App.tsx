@@ -32,6 +32,7 @@ import { AdminOrganizationsPage }     from '@/pages/admin/AdminOrganizationsPage
 import { AdminSectionsPage }          from '@/pages/admin/AdminSectionsPage'
 import { AdminSendNotificationsPage } from '@/pages/admin/AdminSendNotificationsPage'
 import { AdminSpacePage }             from '@/pages/admin/AdminSpacePage'
+import { AdminSettingsPage }          from '@/pages/admin/AdminSettingsPage'
 
 // Guards
 import { ProtectedRoute } from '@/components/ProtectedRoute'
@@ -40,8 +41,9 @@ import { UserRole }       from '@/types'
 let hasAttemptedRestore = false
 
 export default function App() {
-  const { setUser } = useAuthStore()
+  const { setUser, isAuthenticated, user } = useAuthStore()
   const { setUnreadCount, setGroupUnreadCount, setDirectUnreadCount, setAcademicHelpUnreadCount } = useNotificationStore()
+  const authUserId = user?.id || user?._id
 
   // Restore session on mount
   useEffect(() => {
@@ -120,7 +122,7 @@ export default function App() {
     poll()
     const id = setInterval(poll, 60_000)
     return () => clearInterval(id)
-  }, [setUnreadCount, setGroupUnreadCount, setDirectUnreadCount, setAcademicHelpUnreadCount])
+  }, [isAuthenticated, authUserId, setUnreadCount, setGroupUnreadCount, setDirectUnreadCount, setAcademicHelpUnreadCount])
 
   return (
     <BrowserRouter>
@@ -179,6 +181,7 @@ export default function App() {
           <Route path="/admin/sections"      element={<AdminSectionsPage />} />
           <Route path="/admin/notifications" element={<AdminSendNotificationsPage />} />
           <Route path="/admin/space"         element={<AdminSpacePage />} />
+          <Route path="/admin/settings"      element={<AdminSettingsPage />} />
         </Route>
 
         {/* Fallback */}

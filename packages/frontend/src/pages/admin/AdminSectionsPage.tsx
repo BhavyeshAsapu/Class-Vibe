@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Tag, Plus, Pencil, Trash2, X, Check, AlertTriangle, UploadCloud, CheckCircle } from 'lucide-react'
+import { Tag, Plus, Pencil, Trash2, X, Check, AlertTriangle, AlertCircle, UploadCloud, CheckCircle } from 'lucide-react'
 import { adminApi } from '@/api'
 import { Skeleton } from '@/components/ui/Skeleton'
 
@@ -42,6 +42,10 @@ export function AdminSectionsPage() {
   const [showBulk, setShowBulk] = useState(false)
   const [bulkText, setBulkText] = useState('')
   const [bulkSuccess, setBulkSuccess] = useState('')
+  const [actionError, setActionError] = useState('')
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current) }, [])
 
   const { data: orgsData } = useQuery({
     queryKey: ['admin-orgs'],
@@ -62,51 +66,75 @@ export function AdminSectionsPage() {
     mutationFn: ({ orgId, code }: { orgId: string; code: string }) =>
       adminApi.createSection(orgId, code),
     onSuccess: () => {
+      setActionError('')
       queryClient.invalidateQueries({ queryKey: ['admin-sections'] })
       setNewCode('')
     },
+    onError: (err: any) => setActionError(err?.response?.data?.error?.message || 'Failed to add section'),
   })
 
   const bulkMut = useMutation({
-    mutationFn: () => adminApi.bulkImportSections(selectedOrg, bulkText.split(/[\n,;]+/)),
+    mutationFn: () =>
+      adminApi.bulkImportSections(
+        selectedOrg,
+        bulkText.split(/[\n,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean)
+      ),
     onSuccess: (res: any) => {
+      setActionError('')
       queryClient.invalidateQueries({ queryKey: ['admin-sections'] })
       setBulkText('')
       setShowBulk(false)
       setBulkSuccess(res?.message || 'Sections imported successfully!')
-      setTimeout(() => setBulkSuccess(''), 6000)
+      if (timerRef.current) clearTimeout(timerRef.current)
+      timerRef.current = setTimeout(() => setBulkSuccess(''), 6000)
     },
+    onError: (err: any) => setActionError(err?.response?.data?.error?.message || 'Failed to import sections'),
   })
 
   const renameMut = useMutation({
     mutationFn: ({ id, code }: { id: string; code: string }) =>
       adminApi.renameSection(id, code),
     onSuccess: () => {
+      setActionError('')
       queryClient.invalidateQueries({ queryKey: ['admin-sections'] })
       setEditId(null)
     },
+    onError: (err: any) => setActionError(err?.response?.data?.error?.message || 'Failed to rename section'),
   })
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => adminApi.deleteSection(id),
     onSuccess: () => {
+      setActionError('')
       queryClient.invalidateQueries({ queryKey: ['admin-sections'] })
       setConfirmDel(null)
+    },
+    onError: (err: any) => {
+      setConfirmDel(null)
+      setActionError(err?.response?.data?.error?.message || 'Failed to delete section')
     },
   })
 
   const delSection = sections.find((s: any) => s._id === confirmDel)
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
-      <h1 className="text-lg font-semibold text-white mb-6">Section Management</h1>
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+      <h1 className="text-lg font-semibold text-white mb-5 sm:mb-6">Section Management</h1>
+
+      {actionError && (
+        <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <AlertCircle size={16} className="flex-shrink-0" aria-hidden="true" />
+          <span>{actionError}</span>
+        </div>
+      )}
 
       {/* Organization selector */}
-      <div className="card p-4 mb-6">
-        <label className="block text-sm font-medium text-slate-300 mb-2">
+      <div className="card p-4 mb-5 sm:mb-6">
+        <label htmlFor="admin-sections-org" className="block text-sm font-medium text-slate-300 mb-2">
           Select Organization
         </label>
         <select
+          id="admin-sections-org"
           className="input w-full"
           value={selectedOrg}
           onChange={(e) => { setSelectedOrg(e.target.value); setNewCode(''); setEditId(null) }}
@@ -236,31 +264,37 @@ export function AdminSectionsPage() {
                             {isEditing ? (
                               <>
                                 <button
+                                  type="button"
                                   onClick={() => editCode.trim() && renameMut.mutate({ id: sec._id, code: editCode.trim() })}
                                   disabled={!editCode.trim() || renameMut.isPending}
                                   className="btn-primary btn-xs"
+                                  aria-label="Save section code"
                                 >
-                                  <Check size={12} />
+                                  <Check size={12} aria-hidden="true" />
                                 </button>
-                                <button onClick={() => setEditId(null)} className="btn-secondary btn-xs">
-                                  <X size={12} />
+                                <button type="button" onClick={() => setEditId(null)} className="btn-secondary btn-xs" aria-label="Cancel rename">
+                                  <X size={12} aria-hidden="true" />
                                 </button>
                               </>
                             ) : (
                               <>
                                 <button
+                                  type="button"
                                   onClick={() => { setEditId(sec._id); setEditCode(sec.code) }}
                                   className="btn-secondary btn-xs"
+                                  aria-label={`Rename ${sec.code}`}
                                   title="Rename"
                                 >
-                                  <Pencil size={12} />
+                                  <Pencil size={12} aria-hidden="true" />
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => setConfirmDel(sec._id)}
                                   className="btn-danger btn-xs"
+                                  aria-label={`Delete ${sec.code}`}
                                   title="Delete"
                                 >
-                                  <Trash2 size={12} />
+                                  <Trash2 size={12} aria-hidden="true" />
                                 </button>
                               </>
                             )}

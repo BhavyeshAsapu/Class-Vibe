@@ -16,14 +16,15 @@ router.use(generalRateLimit);
 const VALID_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
   'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 
-/** Normalize day to full name */
+/** Normalize day to full name (case-insensitive for full names & 3-letter abbrevs) */
 function normalizeDay(day: string): string {
   const abbrevMap: Record<string, string> = {
     MON: 'Monday', TUE: 'Tuesday', WED: 'Wednesday', THU: 'Thursday',
     FRI: 'Friday', SAT: 'Saturday', SUN: 'Sunday',
   };
-  const upper = day.toUpperCase();
-  return abbrevMap[upper] ?? day;
+  const trimmed = day.trim();
+  const upper = trimmed.toUpperCase();
+  return abbrevMap[upper] ?? (trimmed ? trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase() : '');
 }
 
 /**
@@ -95,6 +96,10 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       sendError(res, 400, 'INVALID_BODY', 'slots must be an array');
       return;
     }
+    if (slots.length > 84) {
+      sendError(res, 400, 'TOO_MANY_SLOTS', 'A timetable cannot exceed 84 slots');
+      return;
+    }
 
     // Get user's current year
     const user = await User.findById(userId).lean();
@@ -158,6 +163,11 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    // Deduplicate by (day, period), last write wins
+    const dedupedSlots = Array.from(
+      new Map(validatedSlots.map((s) => [`${s.day}:${s.period}`, s])).values()
+    );
+
     // Replace timetable (upsert)
     const timetable = await StudentTimetable.findOneAndUpdate(
       { userId: new Types.ObjectId(userId) },
@@ -165,7 +175,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
         userId: new Types.ObjectId(userId),
         organizationId: new Types.ObjectId(orgId),
         year: studentYear,
-        slots: validatedSlots,
+        slots: dedupedSlots,
       },
       { upsert: true, new: true }
     );

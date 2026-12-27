@@ -15,13 +15,18 @@ import { SectionCode } from '../models/SectionCode';
 import { StudentTimetable } from '../models/StudentTimetable';
 import { ClassGroup } from '../models/ClassGroup';
 import { ClassGroupMessage } from '../models/ClassGroupMessage';
+import { ClassGroupRead } from '../models/ClassGroupRead';
 import { DirectChatMessage } from '../models/DirectChatMessage';
 import { AcademicHelpRequest } from '../models/AcademicHelpRequest';
 import { Notification } from '../models/Notification';
 import { AdminNotificationLog } from '../models/AdminNotificationLog';
+import { Session } from '../models/Session';
 import { syncStudentGroups } from '../services/groupService';
-import { isGlobalSpaceEnabled, setGlobalSpaceEnabled } from '../services/spaceAccessService';
-import { getOnlineUserIds, getIO } from '../websocket/socketServer';
+import { isGlobalSpaceEnabled, setGlobalSpaceEnabled, getGlobalSystemSettings, setLogoutPlacement, setMobileNavPlacement } from '../services/spaceAccessService';
+import { invalidateAllSessions } from '../auth/tokenService';
+import { getOnlineUserIds, getIO, disconnectUserSockets } from '../websocket/socketServer';
+import fs from 'fs';
+import path from 'path';
 import { sendSuccess, sendError } from '../utils/response';
 import { escapeRegex } from '../utils/sanitize';
 import { logger } from '../config/logger';
@@ -155,14 +160,16 @@ router.get('/overview', async (req: Request, res: Response): Promise<void> => {
  */
 router.get('/users', async (req: Request, res: Response): Promise<void> => {
   try {
-    const { orgId, search, page = 1, limit = 30 } = req.query;
+    const { orgId, search } = req.query;
+    const page = Math.max(1, parseInt(String(req.query.page ?? ''), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? ''), 10) || 30));
     const filter: Record<string, unknown> = { role: UserRole.STUDENT };
 
     if (orgId && Types.ObjectId.isValid(String(orgId))) {
       filter.organizationId = new Types.ObjectId(String(orgId));
     }
     if (search) {
-      const q = escapeRegex(String(search).trim());
+      const q = escapeRegex(String(search).trim().slice(0, 100));
       if (q) {
         filter.$or = [
           { fullName: { $regex: q, $options: 'i' } },
@@ -171,19 +178,19 @@ router.get('/users', async (req: Request, res: Response): Promise<void> => {
       }
     }
 
-    const skip = (Number(page) - 1) * Number(limit);
+    const skip = (page - 1) * limit;
     const [users, total] = await Promise.all([
       User.find(filter)
         .populate('organizationId', 'name')
-        .select('fullName email organizationId year accountStatus isOnline role createdAt')
+        .select('fullName email organizationId year currentYear accountStatus isOnline role createdAt')
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(Number(limit))
+        .limit(limit)
         .lean(),
       User.countDocuments(filter),
     ]);
 
-    sendSuccess(res, users, 200, { page: Number(page), limit: Number(limit), total });
+    sendSuccess(res, users, 200, { page, limit, total });
   } catch (error) {
     logger.error('GET /admin/users error', { error });
     sendError(res, 500, 'INTERNAL_ERROR', 'Failed to fetch users');
@@ -205,7 +212,10 @@ router.post('/users/:id/block', async (req: Request, res: Response): Promise<voi
     }
 
     user.accountStatus = AccountStatus.SUSPENDED;
+    user.isOnline = false;
     await user.save();
+    await invalidateAllSessions(user._id);
+    disconnectUserSockets(id);
     // Re-sync groups (blocked users leave groups)
     await syncStudentGroups(id);
 
@@ -253,16 +263,30 @@ router.delete('/users/:id', async (req: Request, res: Response): Promise<void> =
       sendError(res, 403, 'FORBIDDEN', 'Cannot delete the administrator account'); return;
     }
 
-    // Clean up: timetable, help requests, notifications
+    // Suspend + delete timetable and re-sync groups BEFORE deleting the user doc
+    // so syncStudentGroups still sees organizationId and decrements/removes groups cleanly.
     const oid = new Types.ObjectId(id);
+    const avatarUrl = user.profileImageUrl;
+    user.accountStatus = AccountStatus.SUSPENDED;
+    user.isOnline = false;
+    await user.save();
+    await StudentTimetable.deleteOne({ userId: oid });
+    await syncStudentGroups(id);
+    await invalidateAllSessions(oid);
+    disconnectUserSockets(id);
+
     await Promise.all([
-      StudentTimetable.deleteOne({ userId: oid }),
       AcademicHelpRequest.deleteMany({ $or: [{ requesterId: oid }, { targetUserId: oid }] }),
       Notification.deleteMany({ recipientId: oid }),
+      ClassGroupRead.deleteMany({ userId: oid }),
+      Session.deleteMany({ userId: oid }),
       User.deleteOne({ _id: oid }),
     ]);
-    // Re-sync groups to update memberCounts / remove empty groups
-    await syncStudentGroups(id);
+
+    if (avatarUrl && avatarUrl.startsWith('/uploads/avatars/')) {
+      const avatarPath = path.join(process.cwd(), 'uploads', 'avatars', path.basename(avatarUrl));
+      fs.promises.unlink(avatarPath).catch(() => {});
+    }
 
     sendSuccess(res, { message: 'User deleted' });
   } catch (error) {
@@ -338,7 +362,8 @@ router.get('/organizations', async (req: Request, res: Response): Promise<void> 
 router.post('/organizations', async (req: Request, res: Response): Promise<void> => {
   try {
     const { name } = req.body;
-    if (!name?.trim()) { sendError(res, 400, 'MISSING_NAME', 'Organization name is required'); return; }
+    if (typeof name !== 'string' || !name.trim()) { sendError(res, 400, 'MISSING_NAME', 'Organization name is required'); return; }
+    if (name.trim().length > 200) { sendError(res, 400, 'INVALID_NAME', 'Organization name cannot exceed 200 characters'); return; }
 
     const org = await Organization.create({ name: name.trim(), isActive: true });
     sendSuccess(res, org, 201);
@@ -359,7 +384,8 @@ router.patch('/organizations/:id', async (req: Request, res: Response): Promise<
     const id = String(req.params['id']);
     const { name } = req.body;
     if (!Types.ObjectId.isValid(id)) { sendError(res, 400, 'INVALID_ID', 'Invalid org ID'); return; }
-    if (!name?.trim()) { sendError(res, 400, 'MISSING_NAME', 'Organization name is required'); return; }
+    if (typeof name !== 'string' || !name.trim()) { sendError(res, 400, 'MISSING_NAME', 'Organization name is required'); return; }
+    if (name.trim().length > 200) { sendError(res, 400, 'INVALID_NAME', 'Organization name cannot exceed 200 characters'); return; }
 
     const org = await Organization.findByIdAndUpdate(
       id,
@@ -369,8 +395,12 @@ router.patch('/organizations/:id', async (req: Request, res: Response): Promise<
     if (!org) { sendError(res, 404, 'NOT_FOUND', 'Organization not found'); return; }
 
     sendSuccess(res, org);
-  } catch (error) {
-    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to rename organization');
+  } catch (error: any) {
+    if (error?.code === 11000) {
+      sendError(res, 409, 'DUPLICATE', 'An organization with that name already exists');
+    } else {
+      sendError(res, 500, 'INTERNAL_ERROR', 'Failed to rename organization');
+    }
   }
 });
 
@@ -449,7 +479,7 @@ router.post('/sections', async (req: Request, res: Response): Promise<void> => {
     if (!orgId || !Types.ObjectId.isValid(orgId)) {
       sendError(res, 400, 'MISSING_ORG', 'orgId is required'); return;
     }
-    if (!code?.trim()) { sendError(res, 400, 'MISSING_CODE', 'Section code is required'); return; }
+    if (typeof code !== 'string' || !code.trim()) { sendError(res, 400, 'MISSING_CODE', 'Section code is required'); return; }
 
     // Check org exists
     const org = await Organization.findById(orgId);
@@ -498,10 +528,14 @@ router.post('/sections/bulk-import', async (req: Request, res: Response): Promis
         .filter(Boolean);
     }
 
-    // Deduplicate
+    // Deduplicate and bound
     const uniqueCodes = Array.from(new Set(codeList));
     if (uniqueCodes.length === 0) {
       sendError(res, 400, 'NO_CODES', 'At least one valid section code is required');
+      return;
+    }
+    if (uniqueCodes.length > 500) {
+      sendError(res, 400, 'TOO_MANY_CODES', 'Cannot import more than 500 section codes at once');
       return;
     }
 
@@ -546,7 +580,7 @@ router.patch('/sections/:id', async (req: Request, res: Response): Promise<void>
     const id = String(req.params['id']);
     const { code } = req.body;
     if (!Types.ObjectId.isValid(id)) { sendError(res, 400, 'INVALID_ID', 'Invalid section ID'); return; }
-    if (!code?.trim()) { sendError(res, 400, 'MISSING_CODE', 'Section code is required'); return; }
+    if (typeof code !== 'string' || !code.trim()) { sendError(res, 400, 'MISSING_CODE', 'Section code is required'); return; }
 
     const section = await SectionCode.findById(id);
     if (!section) { sendError(res, 404, 'NOT_FOUND', 'Section not found'); return; }
@@ -569,6 +603,12 @@ router.patch('/sections/:id', async (req: Request, res: Response): Promise<void>
     section.code = newCode;
     await section.save();
 
+    // Rename existing ClassGroups FIRST so syncStudentGroups preserves messages instead of deleting empty oldCode groups
+    await ClassGroup.updateMany(
+      { organizationId: section.organizationId, sectionCode: oldCode },
+      { sectionCode: newCode }
+    );
+
     // Update all StudentTimetable slots that use oldCode in this org
     const affectedTimetables = await StudentTimetable.find({
       organizationId: section.organizationId,
@@ -586,15 +626,11 @@ router.patch('/sections/:id', async (req: Request, res: Response): Promise<void>
           },
         }
       );
-      // Re-sync groups for affected users
-      await syncStudentGroups(tt.userId.toString()).catch(() => { });
     }
 
-    // Rename in ClassGroups too (or they'll become orphaned)
-    await ClassGroup.updateMany(
-      { organizationId: section.organizationId, sectionCode: oldCode },
-      { sectionCode: newCode }
-    );
+    if (affectedTimetables.length > 0) {
+      await syncStudentGroups(affectedTimetables[0].userId.toString()).catch(() => { });
+    }
 
     sendSuccess(res, section);
   } catch (error) {
@@ -749,8 +785,16 @@ router.post('/notifications/send', async (req: Request, res: Response): Promise<
 
     const { targetType, organizationId, userId, title, body, isSecurity } = req.body;
 
-    if (!title?.trim() || !body?.trim()) {
+    if (typeof title !== 'string' || !title.trim() || typeof body !== 'string' || !body.trim()) {
       sendError(res, 400, 'MISSING_FIELDS', 'Title and message body are required');
+      return;
+    }
+    if (title.trim().length > 120) {
+      sendError(res, 400, 'TITLE_TOO_LONG', 'Title cannot exceed 120 characters');
+      return;
+    }
+    if (body.trim().length > 500) {
+      sendError(res, 400, 'BODY_TOO_LONG', 'Message body cannot exceed 500 characters');
       return;
     }
 
@@ -839,14 +883,12 @@ router.post('/notifications/send', async (req: Request, res: Response): Promise<
 
     const createdNotifications = await Notification.insertMany(notificationsDocs);
 
-    // Real-time dispatch via WebSocket
+    // Real-time dispatch via WebSocket (single event name prevents double badge increments)
     const io = getIO();
     if (io) {
       recipients.forEach((r, idx) => {
         const notif = createdNotifications[idx] || createdNotifications[0];
-        const room = `user:${r._id.toString()}`;
-        io.to(room).emit('notification', notif);
-        io.to(room).emit('notification:new', notif);
+        io.to(`user:${r._id.toString()}`).emit('notification:new', notif);
       });
     }
 
@@ -936,6 +978,80 @@ router.patch('/space/toggle', async (req: Request, res: Response): Promise<void>
   } catch (error) {
     logger.error('PATCH /admin/space/toggle error', { error });
     sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update Space access setting');
+  }
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// GLOBAL UI / ACCOUNT SETTINGS
+// ══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * GET /api/admin/settings
+ * Returns global UI settings (defaults: logoutPlacement = 'SETTINGS', mobileNavPlacement = 'BOTTOM')
+ */
+router.get('/settings', async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const { logoutPlacement, mobileNavPlacement } = await getGlobalSystemSettings();
+    sendSuccess(res, { logoutPlacement, mobileNavPlacement });
+  } catch (error) {
+    logger.error('GET /admin/settings error', { error });
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to fetch settings');
+  }
+});
+
+/**
+ * PATCH /api/admin/settings/logout-placement
+ * Control whether Sign Out button appears inside Settings ('SETTINGS') or outside in Sidebar ('SIDEBAR')
+ * Body: { logoutPlacement: 'SETTINGS' | 'SIDEBAR' }
+ */
+router.patch('/settings/logout-placement', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { logoutPlacement } = req.body;
+    if (logoutPlacement !== 'SETTINGS' && logoutPlacement !== 'SIDEBAR') {
+      sendError(res, 400, 'INVALID_BODY', "logoutPlacement must be 'SETTINGS' or 'SIDEBAR'");
+      return;
+    }
+
+    const saved = await setLogoutPlacement(logoutPlacement, req.user?.id);
+    const { mobileNavPlacement } = await getGlobalSystemSettings();
+
+    const io = getIO();
+    if (io) {
+      io.emit('ui:settings-updated', { logoutPlacement: saved, mobileNavPlacement });
+    }
+
+    sendSuccess(res, { logoutPlacement: saved, mobileNavPlacement });
+  } catch (error) {
+    logger.error('PATCH /admin/settings/logout-placement error', { error });
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update logout button placement');
+  }
+});
+
+/**
+ * PATCH /api/admin/settings/mobile-nav-placement
+ * Control whether mobile navigation uses Instagram-style bottom bar ('BOTTOM') or classic left sidebar ('SIDEBAR')
+ * Body: { mobileNavPlacement: 'BOTTOM' | 'SIDEBAR' }
+ */
+router.patch('/settings/mobile-nav-placement', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { mobileNavPlacement } = req.body;
+    if (mobileNavPlacement !== 'BOTTOM' && mobileNavPlacement !== 'SIDEBAR') {
+      sendError(res, 400, 'INVALID_BODY', "mobileNavPlacement must be 'BOTTOM' or 'SIDEBAR'");
+      return;
+    }
+
+    const saved = await setMobileNavPlacement(mobileNavPlacement, req.user?.id);
+    const { logoutPlacement } = await getGlobalSystemSettings();
+
+    const io = getIO();
+    if (io) {
+      io.emit('ui:settings-updated', { logoutPlacement, mobileNavPlacement: saved });
+    }
+
+    sendSuccess(res, { logoutPlacement, mobileNavPlacement: saved });
+  } catch (error) {
+    logger.error('PATCH /admin/settings/mobile-nav-placement error', { error });
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update mobile navigation placement');
   }
 });
 

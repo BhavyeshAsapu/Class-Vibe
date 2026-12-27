@@ -37,6 +37,16 @@ export function getOnlineUserIds(): Set<string> {
   return new Set(userSocketsMap.keys());
 }
 
+/**
+ * Forcefully disconnects all active Socket.IO connections for a user
+ * (e.g., on admin block/delete or logout-all).
+ */
+export function disconnectUserSockets(userId: string): void {
+  if (!ioInstance || !userId) return;
+  ioInstance.in(`user:${userId}`).disconnectSockets(true);
+  userSocketsMap.delete(userId);
+}
+
 export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
   const io = new SocketIOServer(httpServer, {
     cors: {
@@ -62,7 +72,16 @@ export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
     try {
       const cookieHeader = socket.handshake.headers.cookie || '';
       const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${ACCESS_TOKEN_COOKIE}=([^;]+)`));
-      const token = socket.handshake.auth?.token || match?.[1];
+      const authToken = typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : undefined;
+      let cookieToken: string | undefined;
+      if (match?.[1]) {
+        try {
+          cookieToken = decodeURIComponent(match[1]);
+        } catch {
+          cookieToken = match[1];
+        }
+      }
+      const token = authToken || cookieToken;
 
       if (!token) return next(new Error('Authentication required'));
 
@@ -80,7 +99,7 @@ export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
       (socket as AuthenticatedSocket).userId    = payload.sub;
       (socket as AuthenticatedSocket).sessionId = payload.sessionId;
       next();
-    } catch (err) {
+    } catch {
       next(new Error('Authentication failed'));
     }
   });
@@ -99,15 +118,17 @@ export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
     sockets.add(socket.id);
 
     try {
-      await User.findByIdAndUpdate(userId, { isOnline: true, lastSeen: new Date() });
+      if (socket.connected && userSocketsMap.has(userId)) {
+        await User.findByIdAndUpdate(userId, { isOnline: true, lastSeen: new Date() });
+      }
     } catch { /* non-critical */ }
 
     // Join user's personal room for targeted notifications
     socket.join(`user:${userId}`);
 
     // Join / leave class group room (verified membership)
-    socket.on('group:join', async (data: { groupId: string }) => {
-      if (data?.groupId) {
+    socket.on('group:join', async (data: { groupId?: unknown }) => {
+      if (typeof data?.groupId === 'string' && data.groupId) {
         try {
           const { isGroupMember } = await import('../services/groupService');
           const isMember = await isGroupMember(userId, data.groupId);
@@ -122,19 +143,29 @@ export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
       }
     });
 
-    socket.on('group:leave', (data: { groupId: string }) => {
-      if (data?.groupId) {
+    socket.on('group:leave', (data: { groupId?: unknown }) => {
+      if (typeof data?.groupId === 'string' && data.groupId) {
         socket.leave(`group:${data.groupId}`);
       }
     });
 
-    // Real-time direct chat typing indicator relay
-    socket.on('direct:typing', (data: { recipientId: string; isTyping: boolean }) => {
-      if (data?.recipientId) {
+    // Real-time direct chat typing indicator relay (only between existing chat participants)
+    socket.on('direct:typing', async (data: { recipientId?: unknown; isTyping?: unknown }) => {
+      if (typeof data?.recipientId !== 'string' || !data.recipientId) return;
+      try {
+        const { Types } = await import('mongoose');
+        if (!Types.ObjectId.isValid(data.recipientId) || data.recipientId === userId) return;
+        const { DirectChat } = await import('../models/DirectChat');
+        const exists = await DirectChat.exists({
+          participants: { $all: [new Types.ObjectId(userId), new Types.ObjectId(data.recipientId)], $size: 2 },
+        });
+        if (!exists) return;
         io.to(`user:${data.recipientId}`).emit('direct:typing', {
           senderId: userId,
           isTyping: Boolean(data.isTyping),
         });
+      } catch {
+        /* ignore invalid typing relay */
       }
     });
 
