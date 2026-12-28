@@ -217,6 +217,9 @@ export const timetableApi = {
   saveTimetable: (slots: import('@/types').TimetableSlot[]) =>
     api.post('/timetable', { slots }).then((r) => extractData(r)),
 
+  updateSlotSubject: (data: { day: string; period: number; subjectName: string }) =>
+    api.patch('/timetable/slot-subject', data).then((r) => extractData(r)),
+
   getSections: () =>
     api.get('/timetable/sections').then((r) => extractData(r)),
 }

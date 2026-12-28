@@ -77,9 +77,71 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
 });
 
 /**
+ * PATCH /api/timetable/slot-subject
+ * Update or clear a student's own personal subject label for one existing timetable slot.
+ * Does NOT affect class groups or other students.
+ * Body: { day, period, subjectName }
+ */
+router.patch('/slot-subject', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      sendError(res, 401, 'AUTH_REQUIRED', 'Authentication required');
+      return;
+    }
+
+    const { day: rawDay, period: rawPeriod, subjectName } = req.body ?? {};
+    const day = typeof rawDay === 'string' ? normalizeDay(rawDay) : '';
+    const period = Number(rawPeriod);
+
+    if (!day || !VALID_DAYS.includes(day)) {
+      sendError(res, 400, 'INVALID_DAY', 'day must be one of Monday-Sunday (or MON-SUN)');
+      return;
+    }
+    if (!Number.isInteger(period) || period < 1 || period > 12) {
+      sendError(res, 400, 'INVALID_PERIOD', 'period must be an integer between 1 and 12');
+      return;
+    }
+    if (typeof subjectName !== 'string') {
+      sendError(res, 400, 'INVALID_SUBJECT', 'subjectName must be a string');
+      return;
+    }
+
+    const cleanSubject = subjectName.trim();
+    if (cleanSubject.length > 60) {
+      sendError(res, 400, 'SUBJECT_TOO_LONG', 'Subject name cannot exceed 60 characters');
+      return;
+    }
+
+    const updateOp = cleanSubject
+      ? { $set: { 'slots.$.subjectName': cleanSubject } }
+      : { $unset: { 'slots.$.subjectName': 1 } };
+
+    const timetable = await StudentTimetable.findOneAndUpdate(
+      {
+        userId: new Types.ObjectId(userId),
+        slots: { $elemMatch: { day, period } },
+      },
+      updateOp,
+      { new: true }
+    ).lean();
+
+    if (!timetable) {
+      sendError(res, 404, 'SLOT_NOT_FOUND', 'Timetable slot not found');
+      return;
+    }
+
+    sendSuccess(res, timetable);
+  } catch (error) {
+    logger.error('PATCH /timetable/slot-subject error', { error: (error as Error).message });
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update subject name');
+  }
+});
+
+/**
  * POST /api/timetable
  * Save / replace the full timetable
- * Body: { slots: [{ day, period, sectionCode }] }
+ * Body: { slots: [{ day, period, sectionCode, subjectName? }] }
  */
 router.post('/', async (req: Request, res: Response): Promise<void> => {
   try {
@@ -101,8 +163,11 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Get user's current year
-    const user = await User.findById(userId).lean();
+    // Get user's current year and existing timetable (to preserve personal subjectName labels when omitted)
+    const [user, existingTimetable] = await Promise.all([
+      User.findById(userId).lean(),
+      StudentTimetable.findOne({ userId: new Types.ObjectId(userId) }).select('slots').lean(),
+    ]);
     if (!user) {
       sendError(res, 404, 'USER_NOT_FOUND', 'User not found');
       return;
@@ -113,9 +178,16 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    const existingSubjects = new Map<string, string>();
+    for (const s of existingTimetable?.slots ?? []) {
+      if (s.subjectName) {
+        existingSubjects.set(`${s.day}:${s.period}:${String(s.sectionCode).toUpperCase()}`, s.subjectName);
+      }
+    }
+
     // Validate slots
     const errors: string[] = [];
-    const validatedSlots: { day: string; period: number; sectionCode: string }[] = [];
+    const validatedSlots: { day: string; period: number; sectionCode: string; subjectName?: string }[] = [];
 
     // Fetch valid section codes for this org
     const orgSectionCodes = await SectionCode.find({
@@ -155,7 +227,20 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
         continue;
       }
 
-      validatedSlots.push({ day, period, sectionCode });
+      let subjectName: string | undefined;
+      if (typeof slot.subjectName === 'string') {
+        const trimmed = slot.subjectName.trim().slice(0, 60);
+        subjectName = trimmed || undefined;
+      } else {
+        subjectName = existingSubjects.get(`${day}:${period}:${sectionCode}`);
+      }
+
+      validatedSlots.push({
+        day,
+        period,
+        sectionCode,
+        ...(subjectName ? { subjectName } : {}),
+      });
     }
 
     if (errors.length > 0) {

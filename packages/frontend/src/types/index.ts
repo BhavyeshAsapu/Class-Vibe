@@ -78,6 +78,7 @@ export interface TimetableSlot {
   day: DayOfWeek
   period: number      // 1–12
   sectionCode: string      // e.g. "C101"
+  subjectName?: string     // personal label e.g. "Physics", "phy", "P"
 }
 
 export interface StudentTimetable {

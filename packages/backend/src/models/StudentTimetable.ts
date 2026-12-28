@@ -6,6 +6,7 @@ export interface ISlot {
   day: DayOfWeek;
   period: number; // 1-12
   sectionCode: string; // e.g. "C101"
+  subjectName?: string; // optional personal label (e.g. "Physics", "phy", "P")
 }
 
 export interface IStudentTimetable extends Document {
@@ -36,6 +37,11 @@ const SlotSchema = new Schema<ISlot>(
       required: true,
       trim: true,
       uppercase: true,
+    },
+    subjectName: {
+      type: String,
+      trim: true,
+      maxlength: 60,
     },
   },
   { _id: false }

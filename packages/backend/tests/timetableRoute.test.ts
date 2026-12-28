@@ -92,6 +92,83 @@ describe('GET /api/timetable', () => {
   });
 });
 
+describe('PATCH /api/timetable/slot-subject', () => {
+  afterEach(() => jest.clearAllMocks());
+
+  it('saves a personal subject name for an existing slot', async () => {
+    const handler = getHandler('PATCH', '/slot-subject');
+    const req: any = {
+      user: { id: '6acdd70299e98933d2b01c5e' },
+      body: { day: 'Monday', period: 1, subjectName: '  Physics  ' },
+    };
+    const res = createRes();
+    const updated = {
+      slots: [{ day: 'Monday', period: 1, sectionCode: 'C101', subjectName: 'Physics' }],
+    };
+    (Timetable.findOneAndUpdate as jest.Mock).mockReturnValue({
+      lean: jest.fn().mockResolvedValue(updated),
+    });
+
+    await handler(req, res);
+
+    expect(Timetable.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ slots: { $elemMatch: { day: 'Monday', period: 1 } } }),
+      { $set: { 'slots.$.subjectName': 'Physics' } },
+      { new: true }
+    );
+    expect(res.statusCode).toBe(200);
+    expect((res.json as jest.Mock).mock.calls[0][0].data.slots[0].subjectName).toBe('Physics');
+  });
+
+  it('unsets subjectName when cleared with empty string', async () => {
+    const handler = getHandler('PATCH', '/slot-subject');
+    const req: any = {
+      user: { id: '6acdd70299e98933d2b01c5e' },
+      body: { day: 'MON', period: 2, subjectName: '   ' },
+    };
+    const res = createRes();
+    (Timetable.findOneAndUpdate as jest.Mock).mockReturnValue({
+      lean: jest.fn().mockResolvedValue({ slots: [{ day: 'Monday', period: 2, sectionCode: 'C101' }] }),
+    });
+
+    await handler(req, res);
+
+    expect(Timetable.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ slots: { $elemMatch: { day: 'Monday', period: 2 } } }),
+      { $unset: { 'slots.$.subjectName': 1 } },
+      { new: true }
+    );
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('returns 400 when subjectName exceeds 60 chars', async () => {
+    const handler = getHandler('PATCH', '/slot-subject');
+    const req: any = {
+      user: { id: '6acdd70299e98933d2b01c5e' },
+      body: { day: 'Monday', period: 1, subjectName: 'a'.repeat(61) },
+    };
+    const res = createRes();
+    await handler(req, res);
+    expect(res.statusCode).toBe(400);
+    expect((res.json as jest.Mock).mock.calls[0][0].error.code).toBe('SUBJECT_TOO_LONG');
+  });
+
+  it('returns 404 when the timetable slot does not exist', async () => {
+    const handler = getHandler('PATCH', '/slot-subject');
+    const req: any = {
+      user: { id: '6acdd70299e98933d2b01c5e' },
+      body: { day: 'Monday', period: 5, subjectName: 'phy' },
+    };
+    const res = createRes();
+    (Timetable.findOneAndUpdate as jest.Mock).mockReturnValue({
+      lean: jest.fn().mockResolvedValue(null),
+    });
+    await handler(req, res);
+    expect(res.statusCode).toBe(404);
+    expect((res.json as jest.Mock).mock.calls[0][0].error.code).toBe('SLOT_NOT_FOUND');
+  });
+});
+
 describe('Frontend timetable shape normalisation', () => {
   it('null API response does not cause .filter crash', () => {
     const rawData: any = null;
