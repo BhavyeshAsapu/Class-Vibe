@@ -1,8 +1,9 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useAuthStore, useUIStore, useNotificationStore } from '@/store'
+import { useAuthStore, useUIStore, useNotificationStore, normalizeDashboardStats } from '@/store'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import { timetableApi, classGroupsApi } from '@/api'
-import { GraduationCap, Users, Calendar, Save, Loader2, CheckCircle, AlertCircle, LayoutGrid, Smartphone, Bell, MoreVertical, Pencil, Check, X } from 'lucide-react'
+import { GraduationCap, Users, Calendar, Save, Loader2, CheckCircle, AlertCircle, LayoutGrid, Smartphone, Bell, Pencil, Check, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Skeleton } from '@/components/ui/Skeleton'
 import type { StudentTimetable, ClassGroup, TimetableSlot, SectionCode } from '@/types'
@@ -67,10 +68,12 @@ function StatCard({
 export function DashboardPage() {
   const { user } = useAuthStore()
   const mobileNavPlacement = useUIStore((s) => s.mobileNavPlacement)
-  const mobileMenuOpen = useUIStore((s) => s.mobileMenuOpen)
-  const toggleMobileMenu = useUIStore((s) => s.toggleMobileMenu)
+  const rawDashboardStats = useUIStore((s) => s.dashboardStats)
+  const isMobile = useIsMobile()
   const unreadCount = useNotificationStore((s) => s.unreadCount)
   const org = typeof user?.organization === 'object' ? (user?.organization as any) : null
+  const dashboardStats = normalizeDashboardStats(rawDashboardStats)
+  const activeStats = isMobile ? dashboardStats.mobile : dashboardStats.desktop
 
   const { data: timetable, isLoading: ttLoading } = useQuery<StudentTimetable>({
     queryKey: ['my-timetable'],
@@ -92,30 +95,14 @@ export function DashboardPage() {
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {/* Header */}
-        <div className="flex items-start justify-between gap-2.5 sm:gap-3 mb-5 sm:mb-8">
-          <div className="flex items-start gap-2.5 min-w-0 flex-1">
-            {mobileNavPlacement === 'BOTTOM' && (
-              <button
-                type="button"
-                data-mobile-menu-trigger="true"
-                onClick={toggleMobileMenu}
-                aria-label="Open navigation menu"
-                aria-expanded={mobileMenuOpen}
-                aria-controls="app-sidebar"
-                title="Menu"
-                className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-xl bg-surface-100 border border-border-subtle text-slate-300 hover:text-white hover:bg-surface-200 transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500"
-              >
-                <MoreVertical size={20} aria-hidden="true" />
-              </button>
-            )}
-            <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-bold text-white">
-                Good {greeting()}, {user?.fullName?.split(' ')[0]}!
-              </h1>
-              <p className="text-slate-400 mt-1 text-xs sm:text-sm break-words">
-                {org?.name ?? '—'} · Year {user?.year ?? '—'}
-              </p>
-            </div>
+        <div className="flex items-start justify-between gap-3 mb-5 sm:mb-8">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-white">
+              Good {greeting()}, {user?.fullName?.split(' ')[0]}!
+            </h1>
+            <p className="text-slate-400 mt-1 text-xs sm:text-sm break-words">
+              {org?.name ?? '—'} · Year {user?.year ?? '—'}
+            </p>
           </div>
           {mobileNavPlacement === 'BOTTOM' && (
             <Link
@@ -137,27 +124,60 @@ export function DashboardPage() {
           )}
         </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-5 sm:mb-8">
-          <StatCard
-            icon={<Users size={18} className="text-cv-400" aria-hidden="true" />}
-            label="Class Groups"
-            value={Array.isArray(groups) ? groups.length : 0}
-            href="/class-groups"
-          />
-          <StatCard
-            icon={<Calendar size={18} className="text-green-400" aria-hidden="true" />}
-            label="Today's Classes"
-            value={todaySlots.length}
-          />
-          <StatCard
-            icon={<GraduationCap size={18} className="text-purple-400" aria-hidden="true" />}
-            label="My Year"
-            value={user?.year ? `Year ${user.year}` : '—'}
-            href="/profile"
-            className="col-span-2 sm:col-span-1"
-          />
-        </div>
+        {/* Stats (controlled independently for Laptop & Mobile via Admin → Special Key) */}
+        {(() => {
+          const cards: Array<{ key: string; node: React.ReactNode }> = []
+          if (activeStats.classGroups) {
+            cards.push({
+              key: 'classGroups',
+              node: (
+                <StatCard
+                  key="classGroups"
+                  icon={<Users size={18} className="text-cv-400" aria-hidden="true" />}
+                  label="Class Groups"
+                  value={Array.isArray(groups) ? groups.length : 0}
+                  href="/class-groups"
+                />
+              ),
+            })
+          }
+          if (activeStats.todaysClasses) {
+            cards.push({
+              key: 'todaysClasses',
+              node: (
+                <StatCard
+                  key="todaysClasses"
+                  icon={<Calendar size={18} className="text-green-400" aria-hidden="true" />}
+                  label="Today's Classes"
+                  value={todaySlots.length}
+                />
+              ),
+            })
+          }
+          if (activeStats.myYear) {
+            cards.push({
+              key: 'myYear',
+              node: (
+                <StatCard
+                  key="myYear"
+                  icon={<GraduationCap size={18} className="text-purple-400" aria-hidden="true" />}
+                  label="My Year"
+                  value={user?.year ? `Year ${user.year}` : '—'}
+                  href="/profile"
+                  className={cards.length === 2 ? 'col-span-2 sm:col-span-1' : ''}
+                />
+              ),
+            })
+          }
+          if (cards.length === 0) return null
+          const gridCls =
+            cards.length === 1
+              ? 'grid grid-cols-1 gap-3 sm:gap-4 mb-5 sm:mb-8'
+              : cards.length === 2
+              ? 'grid grid-cols-2 gap-3 sm:gap-4 mb-5 sm:mb-8'
+              : 'grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-5 sm:mb-8'
+          return <div className={gridCls}>{cards.map((c) => c.node)}</div>
+        })()}
 
         {/* Today's Schedule */}
         <TodayScheduleCard

@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   LayoutDashboard, Users, GraduationCap,
   Bell, User, Settings, LogOut,
-  BookOpen, MessageCircle, Send, Compass, Menu,
+  BookOpen, MessageCircle, Send, Compass, Menu, KeyRound,
 } from 'lucide-react'
 import { useAuthStore, useUIStore, useNotificationStore } from '@/store'
 import { useIsMobile } from '@/hooks/useIsMobile'
@@ -45,6 +45,7 @@ const adminNav: Array<{
     { to: '/admin/sections', icon: GraduationCap, label: 'Sections' },
     { to: '/admin/notifications', icon: Send, label: 'Send Notifications' },
     { to: '/admin/space', icon: Compass, label: 'Space Access' },
+    { to: '/admin/special-key', icon: KeyRound, label: 'Special Key' },
     { to: '/admin/settings', icon: Settings, label: 'Settings' },
   ]
 
@@ -126,33 +127,27 @@ export function Sidebar() {
   const menuBtnRef = useRef<HTMLButtonElement>(null)
 
   const isAdmin = user?.role === UserRole.ADMIN
-  const isBottomNavMode = !isAdmin && mobileNavPlacement === 'BOTTOM'
+  const hideMobileSidebar = !isAdmin && mobileNavPlacement === 'BOTTOM'
   const effectiveCollapsed = isMobile ? !mobileMenuOpen : sidebarCollapsed
-  const isDrawerOpen = isMobile && mobileMenuOpen
+  const isDrawerOpen = isMobile && mobileMenuOpen && !hideMobileSidebar
 
   useEffect(() => {
-    if (!isMobile && mobileMenuOpen) {
+    if ((!isMobile || hideMobileSidebar) && mobileMenuOpen) {
       setMobileMenuOpen(false)
     }
-  }, [isMobile, mobileMenuOpen, setMobileMenuOpen])
+  }, [isMobile, hideMobileSidebar, mobileMenuOpen, setMobileMenuOpen])
 
   useEffect(() => {
     if (!isDrawerOpen) return
-    if (isBottomNavMode) {
-      requestAnimationFrame(() => menuBtnRef.current?.focus({ preventScroll: true }))
-    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMobileMenuOpen(false)
-        requestAnimationFrame(() => {
-          const trigger = document.querySelector<HTMLButtonElement>('[data-mobile-menu-trigger="true"]')
-          ;(trigger ?? menuBtnRef.current)?.focus({ preventScroll: true })
-        })
+        menuBtnRef.current?.focus({ preventScroll: true })
       }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [isDrawerOpen, isBottomNavMode, setMobileMenuOpen])
+  }, [isDrawerOpen, setMobileMenuOpen])
 
   const closeMobileMenu = () => {
     if (isMobile) setMobileMenuOpen(false)
@@ -188,7 +183,7 @@ export function Sidebar() {
   return (
     <>
       {/* Reserve slim rail width on mobile only when classic left sidebar mode is active */}
-      {!isBottomNavMode && (
+      {!hideMobileSidebar && (
         <div className="w-[58px] flex-shrink-0 md:hidden" aria-hidden="true" />
       )}
 
@@ -207,7 +202,7 @@ export function Sidebar() {
         aria-modal={isDrawerOpen ? true : undefined}
         aria-label={isDrawerOpen ? 'Navigation menu' : 'Primary sidebar'}
         className={clsx(
-          isBottomNavMode && !isDrawerOpen ? 'hidden md:flex' : 'flex',
+          hideMobileSidebar ? 'hidden md:flex' : 'flex',
           'flex-col bg-surface-100 border-r border-border-subtle flex-shrink-0',
           'fixed inset-y-0 left-0 z-50 h-dvh transition-[width] duration-200 ease-out overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)]',
           isDrawerOpen ? 'w-[min(17.5rem,82dvw)] shadow-2xl' : 'w-[58px]',

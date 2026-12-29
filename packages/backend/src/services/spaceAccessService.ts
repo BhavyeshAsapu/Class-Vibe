@@ -1,5 +1,11 @@
 import { Types } from 'mongoose';
-import { SystemSettings, LogoutPlacement, MobileNavPlacement } from '../models/SystemSettings';
+import {
+  SystemSettings,
+  LogoutPlacement,
+  MobileNavPlacement,
+  DashboardStatToggles,
+  DashboardStatsConfig,
+} from '../models/SystemSettings';
 
 const GLOBAL_SETTINGS_KEY = 'global';
 
@@ -11,6 +17,21 @@ function normalizeMobileNavPlacement(value: unknown): MobileNavPlacement {
   return value === 'SIDEBAR' ? 'SIDEBAR' : 'BOTTOM';
 }
 
+function normalizeStatToggles(value: any): DashboardStatToggles {
+  return {
+    classGroups: value?.classGroups !== false,
+    todaysClasses: value?.todaysClasses !== false,
+    myYear: value?.myYear !== false,
+  };
+}
+
+export function normalizeDashboardStats(value: any): DashboardStatsConfig {
+  return {
+    desktop: normalizeStatToggles(value?.desktop),
+    mobile: normalizeStatToggles(value?.mobile),
+  };
+}
+
 /**
  * Returns global UI/feature settings with safe defaults.
  */
@@ -18,15 +39,17 @@ export async function getGlobalSystemSettings(): Promise<{
   spaceEnabled: boolean;
   logoutPlacement: LogoutPlacement;
   mobileNavPlacement: MobileNavPlacement;
+  dashboardStats: DashboardStatsConfig;
 }> {
   const settings = await SystemSettings.findOne({ key: GLOBAL_SETTINGS_KEY })
-    .select('spaceEnabled logoutPlacement mobileNavPlacement')
+    .select('spaceEnabled logoutPlacement mobileNavPlacement dashboardStats')
     .lean();
 
   return {
     spaceEnabled: settings ? settings.spaceEnabled !== false : true,
     logoutPlacement: normalizeLogoutPlacement(settings?.logoutPlacement),
     mobileNavPlacement: normalizeMobileNavPlacement(settings?.mobileNavPlacement),
+    dashboardStats: normalizeDashboardStats(settings?.dashboardStats),
   };
 }
 
@@ -142,5 +165,47 @@ export async function setMobileNavPlacement(
     .lean();
 
   return normalizeMobileNavPlacement(doc?.mobileNavPlacement ?? normalized);
+}
+
+/**
+ * Updates per-device dashboard stat card visibility (Class Groups, Today's Classes, My Year).
+ * Accepts partial desktop/mobile boolean patches and preserves unspecified toggles.
+ */
+export async function updateDashboardStats(
+  patch: { desktop?: Partial<DashboardStatToggles>; mobile?: Partial<DashboardStatToggles> },
+  adminUserId?: string
+): Promise<DashboardStatsConfig> {
+  const setUpdate: Record<string, unknown> = {};
+  const keys: Array<keyof DashboardStatToggles> = ['classGroups', 'todaysClasses', 'myYear'];
+
+  for (const device of ['desktop', 'mobile'] as const) {
+    const group = patch?.[device];
+    if (group && typeof group === 'object') {
+      for (const k of keys) {
+        if (typeof group[k] === 'boolean') {
+          setUpdate[`dashboardStats.${device}.${k}`] = group[k];
+        }
+      }
+    }
+  }
+
+  if (adminUserId && Types.ObjectId.isValid(adminUserId)) {
+    setUpdate.updatedBy = new Types.ObjectId(adminUserId);
+  }
+
+  if (Object.keys(setUpdate).length === 0) {
+    const current = await getGlobalSystemSettings();
+    return current.dashboardStats;
+  }
+
+  const doc = await SystemSettings.findOneAndUpdate(
+    { key: GLOBAL_SETTINGS_KEY },
+    { $set: setUpdate, $setOnInsert: { key: GLOBAL_SETTINGS_KEY } },
+    { upsert: true, new: true }
+  )
+    .select('dashboardStats')
+    .lean();
+
+  return normalizeDashboardStats(doc?.dashboardStats);
 }
 

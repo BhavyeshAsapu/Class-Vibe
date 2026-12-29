@@ -207,6 +207,21 @@ export const usersApi = {
 
   updateNotifications: (settings: Partial<import('@/types').NotificationSettings>) =>
     api.patch('/users/me/notifications', settings).then((r) => extractData(r)),
+
+  getBlockedUsers: () =>
+    api.get('/users/me/blocked').then((r) => extractData(r)),
+
+  blockUser: (targetUserId: string) =>
+    api.post(`/users/me/block/${targetUserId}`).then((r) => extractData(r)),
+
+  unblockUser: (targetUserId: string) =>
+    api.delete(`/users/me/block/${targetUserId}`).then((r) => extractData(r)),
+
+  getBlockedGroups: () =>
+    api.get('/users/me/blocked-groups').then((r) => extractData(r)),
+
+  unblockGroup: (chatId: string) =>
+    api.delete(`/users/me/blocked-groups/${chatId}`).then((r) => extractData(r)),
 }
 
 // ─── Timetable API ────────────────────────────────────────────────────────────
@@ -233,8 +248,8 @@ export const classGroupsApi = {
     api.get(`/class-groups/${groupId}/messages`, { params: { cursor } })
       .then((r) => extractData(r)),
 
-  sendMessage: (groupId: string, content: string) =>
-    api.post(`/class-groups/${groupId}/messages`, { content })
+  sendMessage: (groupId: string, content: string, clientMessageId?: string) =>
+    api.post(`/class-groups/${groupId}/messages`, { content, clientMessageId })
       .then((r) => extractData(r)),
 
   getMembers: (groupId: string) =>
@@ -255,11 +270,41 @@ export const directChatsApi = {
   getMessages: (chatId: string) =>
     api.get(`/direct-chats/${chatId}/messages`).then((r) => extractData(r)),
 
-  sendMessage: (chatId: string, content: string) =>
-    api.post(`/direct-chats/${chatId}/messages`, { content }).then((r) => extractData(r)),
+  sendMessage: (chatId: string, content: string, clientMessageId?: string) =>
+    api.post(`/direct-chats/${chatId}/messages`, { content, clientMessageId }).then((r) => extractData(r)),
 
   markAsRead: (chatId: string) =>
     api.patch(`/direct-chats/${chatId}/read`).then((r) => extractData(r)),
+
+  createGroup: (name: string, memberIds: string[]) =>
+    api.post('/direct-chats/group', { name, memberIds }).then((r) => extractData(r)),
+
+  toggleMute: (chatId: string, muted: boolean) =>
+    api.patch(`/direct-chats/${chatId}/mute`, { muted }).then((r) => extractData(r)),
+
+  clearChat: (chatId: string) =>
+    api.post(`/direct-chats/${chatId}/clear`).then((r) => extractData(r)),
+
+  addGroupMembers: (chatId: string, memberIds: string[]) =>
+    api.post(`/direct-chats/${chatId}/members`, { memberIds }).then((r) => extractData(r)),
+
+  leaveGroup: (chatId: string) =>
+    api.post(`/direct-chats/${chatId}/leave`).then((r) => extractData(r)),
+
+  blockGroup: (chatId: string) =>
+    api.post(`/direct-chats/${chatId}/block`).then((r) => extractData(r)),
+
+  setMemberAdmin: (chatId: string, targetUserId: string, isAdmin: boolean) =>
+    api.patch(`/direct-chats/${chatId}/admins/${targetUserId}`, { isAdmin }).then((r) => extractData(r)),
+
+  setGroupChatLock: (chatId: string, isChatClosed: boolean) =>
+    api.patch(`/direct-chats/${chatId}/chat-lock`, { isChatClosed }).then((r) => extractData(r)),
+
+  blockGroupMember: (chatId: string, targetUserId: string) =>
+    api.post(`/direct-chats/${chatId}/members/${targetUserId}/block`).then((r) => extractData(r)),
+
+  unblockGroupMember: (chatId: string, targetUserId: string) =>
+    api.delete(`/direct-chats/${chatId}/members/${targetUserId}/block`).then((r) => extractData(r)),
 }
 
 // ─── Academic Help API ────────────────────────────────────────────────────────
@@ -394,6 +439,11 @@ export const adminApi = {
 
   updateMobileNavPlacement: (mobileNavPlacement: 'BOTTOM' | 'SIDEBAR') =>
     api.patch('/admin/settings/mobile-nav-placement', { mobileNavPlacement }).then((r) => extractData(r)),
+
+  updateDashboardStats: (patch: {
+    desktop?: Partial<{ classGroups: boolean; todaysClasses: boolean; myYear: boolean }>
+    mobile?: Partial<{ classGroups: boolean; todaysClasses: boolean; myYear: boolean }>
+  }) => api.patch('/admin/settings/dashboard-stats', patch).then((r) => extractData(r)),
 }
 
 // ─── Space API ────────────────────────────────────────────────────────────────

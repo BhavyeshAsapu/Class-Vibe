@@ -61,6 +61,15 @@
   :focus-visible {
     @apply outline-none ring-2 ring-cv-500 ring-offset-1 ring-offset-surface-0;
   }
+
+  /* Native modal dialog scroll containment */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
 }
 
 @layer components {

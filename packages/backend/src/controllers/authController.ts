@@ -242,7 +242,7 @@ export class AuthController {
         return;
       }
 
-      const { spaceEnabled, logoutPlacement, mobileNavPlacement } = await getGlobalSystemSettings();
+      const { spaceEnabled, logoutPlacement, mobileNavPlacement, dashboardStats } = await getGlobalSystemSettings();
 
       sendSuccess(res, {
         id: user._id.toString(),
@@ -285,6 +285,7 @@ export class AuthController {
         hasSpaceAccess: spaceEnabled,
         logoutPlacement,
         mobileNavPlacement,
+        dashboardStats,
       });
     } catch (error) {
       logger.error('me handler error', { error: (error as Error).message });

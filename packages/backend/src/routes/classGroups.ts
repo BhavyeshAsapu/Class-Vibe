@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { authenticate } from '../middleware/auth';
@@ -201,15 +202,36 @@ router.post('/:id/messages', messageRateLimit, async (req: Request, res: Respons
       return;
     }
 
-    const message = await ClassGroupMessage.create({
-      groupId: new Types.ObjectId(groupId),
-      senderId: new Types.ObjectId(userId),
-      content: content.trim(),
-    });
+    const { clientMessageId } = req.body;
+    if (clientMessageId !== undefined && (typeof clientMessageId !== 'string' ||
+        !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(clientMessageId))) {
+      sendError(res, 400, 'INVALID_ID', 'Invalid client message ID');
+      return;
+    }
+    // Scope retries to the authenticated sender and conversation. MongoDB's
+    // built-in unique _id index arbitrates concurrent attempts.
+    const messageId = clientMessageId
+      ? new Types.ObjectId(createHash('sha256')
+          .update([userId, groupId.toLowerCase(), clientMessageId].join(':'))
+          .digest('hex').slice(0, 24))
+      : new Types.ObjectId();
+    const message = await ClassGroupMessage.findOneAndUpdate(
+      { _id: messageId },
+      { $setOnInsert: {
+        clientMessageId,
+        groupId: new Types.ObjectId(groupId),
+        senderId: new Types.ObjectId(userId),
+        content: content.trim(),
+      } },
+      { new: true, upsert: true, runValidators: true }
+    );
+    if (!message || message.content !== content.trim() || String(message.senderId) !== userId ||
+        String(message.groupId) !== groupId.toLowerCase()) {
+      sendError(res, 409, 'MESSAGE_CONFLICT', 'Message ID already used');
+      return;
+    }
 
-    const populated = await ClassGroupMessage.findById(message._id)
-      .populate('senderId', 'fullName email profileImageUrl bio year isOnline')
-      .lean();
+    const populated = await message.populate('senderId', 'fullName email profileImageUrl bio year isOnline');
 
     const io = getIO();
     if (io) {

@@ -4,6 +4,7 @@ export interface IClassGroupMessage extends Document {
   _id: Types.ObjectId;
   groupId: Types.ObjectId; // ref ClassGroup
   senderId: Types.ObjectId; // ref User
+  clientMessageId?: string;
   content: string; // max 2000 chars
   createdAt: Date;
 }
@@ -21,6 +22,7 @@ const ClassGroupMessageSchema = new Schema<IClassGroupMessage>(
       ref: 'User',
       required: true,
     },
+    clientMessageId: String,
     content: {
       type: String,
       required: true,

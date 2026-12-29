@@ -4,7 +4,10 @@ export interface IDirectChatMessage extends Document {
   _id: Types.ObjectId;
   chatId: Types.ObjectId; // ref DirectChat
   senderId: Types.ObjectId; // ref User
-  recipientId: Types.ObjectId; // ref User
+  recipientId?: Types.ObjectId; // ref User (optional for multi-person friend groups)
+  readBy?: Types.ObjectId[]; // tracks reads in group chats
+  clientMessageId?: string;
+  deliveredAt?: Date;
   content: string; // max 2000 chars
   isRead: boolean;
   createdAt: Date;
@@ -27,9 +30,17 @@ const DirectChatMessageSchema = new Schema<IDirectChatMessage>(
     recipientId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      required: false,
       index: true,
     },
+    readBy: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
+    clientMessageId: String,
+    deliveredAt: Date,
     content: {
       type: String,
       required: true,

@@ -22,7 +22,7 @@ import { Notification } from '../models/Notification';
 import { AdminNotificationLog } from '../models/AdminNotificationLog';
 import { Session } from '../models/Session';
 import { syncStudentGroups } from '../services/groupService';
-import { isGlobalSpaceEnabled, setGlobalSpaceEnabled, getGlobalSystemSettings, setLogoutPlacement, setMobileNavPlacement } from '../services/spaceAccessService';
+import { isGlobalSpaceEnabled, setGlobalSpaceEnabled, getGlobalSystemSettings, setLogoutPlacement, setMobileNavPlacement, updateDashboardStats } from '../services/spaceAccessService';
 import { invalidateAllSessions } from '../auth/tokenService';
 import { getOnlineUserIds, getIO, disconnectUserSockets } from '../websocket/socketServer';
 import fs from 'fs';
@@ -987,12 +987,12 @@ router.patch('/space/toggle', async (req: Request, res: Response): Promise<void>
 
 /**
  * GET /api/admin/settings
- * Returns global UI settings (defaults: logoutPlacement = 'SETTINGS', mobileNavPlacement = 'BOTTOM')
+ * Returns global UI settings (defaults: logoutPlacement = 'SETTINGS', mobileNavPlacement = 'BOTTOM', all dashboardStats enabled)
  */
 router.get('/settings', async (_req: Request, res: Response): Promise<void> => {
   try {
-    const { logoutPlacement, mobileNavPlacement } = await getGlobalSystemSettings();
-    sendSuccess(res, { logoutPlacement, mobileNavPlacement });
+    const { logoutPlacement, mobileNavPlacement, dashboardStats } = await getGlobalSystemSettings();
+    sendSuccess(res, { logoutPlacement, mobileNavPlacement, dashboardStats });
   } catch (error) {
     logger.error('GET /admin/settings error', { error });
     sendError(res, 500, 'INTERNAL_ERROR', 'Failed to fetch settings');
@@ -1013,14 +1013,14 @@ router.patch('/settings/logout-placement', async (req: Request, res: Response): 
     }
 
     const saved = await setLogoutPlacement(logoutPlacement, req.user?.id);
-    const { mobileNavPlacement } = await getGlobalSystemSettings();
+    const { mobileNavPlacement, dashboardStats } = await getGlobalSystemSettings();
 
     const io = getIO();
     if (io) {
-      io.emit('ui:settings-updated', { logoutPlacement: saved, mobileNavPlacement });
+      io.emit('ui:settings-updated', { logoutPlacement: saved, mobileNavPlacement, dashboardStats });
     }
 
-    sendSuccess(res, { logoutPlacement: saved, mobileNavPlacement });
+    sendSuccess(res, { logoutPlacement: saved, mobileNavPlacement, dashboardStats });
   } catch (error) {
     logger.error('PATCH /admin/settings/logout-placement error', { error });
     sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update logout button placement');
@@ -1041,17 +1041,72 @@ router.patch('/settings/mobile-nav-placement', async (req: Request, res: Respons
     }
 
     const saved = await setMobileNavPlacement(mobileNavPlacement, req.user?.id);
-    const { logoutPlacement } = await getGlobalSystemSettings();
+    const { logoutPlacement, dashboardStats } = await getGlobalSystemSettings();
 
     const io = getIO();
     if (io) {
-      io.emit('ui:settings-updated', { logoutPlacement, mobileNavPlacement: saved });
+      io.emit('ui:settings-updated', { logoutPlacement, mobileNavPlacement: saved, dashboardStats });
     }
 
-    sendSuccess(res, { logoutPlacement, mobileNavPlacement: saved });
+    sendSuccess(res, { logoutPlacement, mobileNavPlacement: saved, dashboardStats });
   } catch (error) {
     logger.error('PATCH /admin/settings/mobile-nav-placement error', { error });
     sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update mobile navigation placement');
+  }
+});
+
+/**
+ * PATCH /api/admin/settings/dashboard-stats
+ * Enable/disable student Dashboard stat cards separately for desktop (laptop) and mobile (phone).
+ * Body: { desktop?: { classGroups?, todaysClasses?, myYear? }, mobile?: { classGroups?, todaysClasses?, myYear? } }
+ */
+router.patch('/settings/dashboard-stats', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const body = req.body ?? {};
+    const validKeys = ['classGroups', 'todaysClasses', 'myYear'] as const;
+    const patch: { desktop?: Record<string, boolean>; mobile?: Record<string, boolean> } = {};
+    let hasValidUpdate = false;
+
+    for (const device of ['desktop', 'mobile'] as const) {
+      const section = body[device];
+      if (section === undefined) continue;
+      if (!section || typeof section !== 'object' || Array.isArray(section)) {
+        sendError(res, 400, 'INVALID_BODY', `${device} must be an object`);
+        return;
+      }
+      const next: Record<string, boolean> = {};
+      for (const k of validKeys) {
+        if (k in section) {
+          if (typeof section[k] !== 'boolean') {
+            sendError(res, 400, 'INVALID_BODY', `${device}.${k} must be a boolean`);
+            return;
+          }
+          next[k] = section[k];
+          hasValidUpdate = true;
+        }
+      }
+      if (Object.keys(next).length > 0) {
+        patch[device] = next;
+      }
+    }
+
+    if (!hasValidUpdate) {
+      sendError(res, 400, 'INVALID_BODY', 'At least one boolean toggle in desktop or mobile is required');
+      return;
+    }
+
+    const dashboardStats = await updateDashboardStats(patch, req.user?.id);
+    const { logoutPlacement, mobileNavPlacement } = await getGlobalSystemSettings();
+
+    const io = getIO();
+    if (io) {
+      io.emit('ui:settings-updated', { logoutPlacement, mobileNavPlacement, dashboardStats });
+    }
+
+    sendSuccess(res, { logoutPlacement, mobileNavPlacement, dashboardStats });
+  } catch (error) {
+    logger.error('PATCH /admin/settings/dashboard-stats error', { error });
+    sendError(res, 500, 'INTERNAL_ERROR', 'Failed to update dashboard stat visibility');
   }
 });
 

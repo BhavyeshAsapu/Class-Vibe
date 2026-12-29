@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useId } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Settings, Shield, Bell, Lock, LogOut, CheckCircle, AlertCircle, Loader2, ArrowLeft } from 'lucide-react'
+import { useQuery, useMutation } from '@tanstack/react-query'
+import { Settings, Shield, Bell, Lock, LogOut, CheckCircle, AlertCircle, Loader2, ArrowLeft, Ban, Users, ChevronRight } from 'lucide-react'
 import { useAuthStore, useUIStore, useNotificationStore } from '@/store'
 import { usersApi, authApi } from '@/api'
+import { useQueryClient } from '@tanstack/react-query'
 
 const DEFAULT_PRIVACY = {
   whoCanSendFriendRequests: 'EVERYONE',
@@ -34,6 +35,18 @@ export function SettingsPage() {
   const [error, setError] = useState('')
   const [loggingOut, setLoggingOut] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const { data: blockedUsersData } = useQuery<any[]>({
+    queryKey: ['blocked-users'],
+    queryFn: () => usersApi.getBlockedUsers() as any,
+  })
+  const blockedCount = Array.isArray(blockedUsersData) ? blockedUsersData.length : 0
+
+  const { data: blockedGroupsData } = useQuery<any[]>({
+    queryKey: ['blocked-groups'],
+    queryFn: () => usersApi.getBlockedGroups() as any,
+  })
+  const blockedGroupsCount = Array.isArray(blockedGroupsData) ? blockedGroupsData.length : 0
 
   const handleLogout = async () => {
     setLoggingOut(true)
@@ -216,6 +229,58 @@ export function SettingsPage() {
           </div>
         </div>
 
+        {/* Blocked Users (opens dedicated sub-page) */}
+        <Link
+          to="/settings/blocked-users"
+          className="card card-hover p-4 sm:p-5 mb-4 sm:mb-5 flex items-center justify-between gap-3 min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-red-500/10 border border-red-500/20 flex items-center justify-center flex-shrink-0">
+              <Ban size={16} className="text-red-400" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-white">Blocked Users</h2>
+                {blockedCount > 0 && (
+                  <span className="badge badge-danger text-[10px]">{blockedCount}</span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5 truncate">
+                {blockedCount > 0
+                  ? `${blockedCount} blocked user${blockedCount !== 1 ? 's' : ''}`
+                  : 'View and unblock users'}
+              </p>
+            </div>
+          </div>
+          <ChevronRight size={18} className="text-slate-500 flex-shrink-0" aria-hidden="true" />
+        </Link>
+
+        {/* Blocked Groups (opens dedicated sub-page) */}
+        <Link
+          to="/settings/blocked-groups"
+          className="card card-hover p-4 sm:p-5 mb-4 sm:mb-5 flex items-center justify-between gap-3 min-h-[64px] focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-500"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-red-500/10 border border-red-500/20 flex items-center justify-center flex-shrink-0">
+              <Users size={16} className="text-red-400" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-white">Blocked Groups</h2>
+                {blockedGroupsCount > 0 && (
+                  <span className="badge badge-danger text-[10px]">{blockedGroupsCount}</span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5 truncate">
+                {blockedGroupsCount > 0
+                  ? `${blockedGroupsCount} blocked group${blockedGroupsCount !== 1 ? 's' : ''}`
+                  : 'View and unblock groups'}
+              </p>
+            </div>
+          </div>
+          <ChevronRight size={18} className="text-slate-500 flex-shrink-0" aria-hidden="true" />
+        </Link>
+
         {/* Security */}
         <div className="card p-4 sm:p-5 mb-4 sm:mb-5">
           <h2 className="text-sm font-semibold text-slate-300 flex items-center gap-2 mb-3">
@@ -251,10 +316,26 @@ export function SettingsPage() {
               <span>{loggingOut ? 'Signing out…' : 'Sign Out'}</span>
             </button>
           ) : (
-            <p className="text-xs sm:text-sm text-slate-400">
-              Sign Out is currently placed in the sidebar menu
-              {mobileNavPlacement === 'BOTTOM' ? ' (on mobile, tap the 3-dots menu at the top-left of Dashboard).' : '.'}
-            </p>
+            <>
+              {mobileNavPlacement === 'BOTTOM' && (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                  className="md:hidden btn-danger w-full min-h-[44px] flex items-center justify-center gap-2"
+                >
+                  {loggingOut ? (
+                    <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <LogOut size={15} aria-hidden="true" />
+                  )}
+                  <span>{loggingOut ? 'Signing out…' : 'Sign Out'}</span>
+                </button>
+              )}
+              <p className={mobileNavPlacement === 'BOTTOM' ? 'hidden md:block text-sm text-slate-400' : 'text-xs sm:text-sm text-slate-400'}>
+                Sign Out is currently placed in the left sidebar menu.
+              </p>
+            </>
           )}
         </div>
       </div>

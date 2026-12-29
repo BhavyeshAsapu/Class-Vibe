@@ -45,6 +45,10 @@ export interface User {
   hasSpaceAccess?: boolean
   logoutPlacement?: 'SETTINGS' | 'SIDEBAR'
   mobileNavPlacement?: 'BOTTOM' | 'SIDEBAR'
+  dashboardStats?: {
+    desktop: { classGroups: boolean; todaysClasses: boolean; myYear: boolean }
+    mobile: { classGroups: boolean; todaysClasses: boolean; myYear: boolean }
+  }
   helpKarma?: number
   helpfulCount?: number
   createdAt: string
@@ -137,11 +141,26 @@ export interface GroupMember {
 export interface DirectChat {
   _id: string
   organizationId?: string
+  isGroup?: boolean
+  name?: string
+  createdBy?: string
+  admins?: string[]
+  blockedMembers?: string[]
+  isChatClosed?: boolean
+  isCreator?: boolean
+  isAdmin?: boolean
+  isBlockedInGroup?: boolean
   participants: User[]
   lastMessage?: string
   lastMessageAt?: string
   lastSenderId?: string
   unreadCount?: number
+  isMuted?: boolean
+  blockedByMe?: boolean
+  blockedMe?: boolean
+  isBlockedGroup?: boolean
+  memberCount?: number
+  clearedAt?: string
   createdAt: string
   updatedAt: string
 }
@@ -150,7 +169,8 @@ export interface DirectChatMessage {
   _id: string
   chatId: string
   senderId: User | string
-  recipientId: User | string
+  recipientId?: User | string | null
+  readBy?: string[]
   content: string
   isRead: boolean
   createdAt: string

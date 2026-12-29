@@ -54,6 +54,8 @@ export interface IUser extends Document {
   // Privacy & Notifications
   privacySettings: IPrivacySettings;
   notificationSettings: INotificationSettings;
+  blockedUsers?: Types.ObjectId[];
+  blockedGroups?: Types.ObjectId[];
 
   // Space feature access (admin-granted global discovery)
   hasSpaceAccess: boolean;
@@ -237,6 +239,18 @@ const UserSchema = new Schema<IUser>(
       type: Number,
       default: 0,
     },
+    blockedUsers: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
+    blockedGroups: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: 'DirectChat',
+      },
+    ],
   },
   {
     timestamps: true,

@@ -1,3 +1,5 @@
+import { useOutbox } from '@/hooks/useOutbox'
+import { mergeRows, type Row } from '@/hooks/messageMerge'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -10,7 +12,6 @@ import {
   Users,
   MessageSquare,
   Send,
-  Loader2,
   Hash,
   GraduationCap,
   X,
@@ -418,21 +419,18 @@ function GroupChatPanel({
   }, [socket, group?._id])
 
   const { data: messages, isLoading, isError: msgsError, refetch: refetchMsgs } = useQuery<ClassGroupMessage[]>({
+    refetchOnMount: "always",
     queryKey: ['group-messages', group._id],
-    queryFn: () => classGroupsApi.getMessages(group._id) as any,
+    queryFn: async () => {
+      const rows = await classGroupsApi.getMessages(group._id) as Row[]
+      const current = queryClient.getQueryData<Row[]>(['group-messages', group._id])
+      return mergeRows(current ?? [], rows, 50) as ClassGroupMessage[]
+    },
     refetchInterval: 10_000,
   })
 
-  const sendMut = useMutation({
-    mutationFn: (text: string) => classGroupsApi.sendMessage(group._id, text),
-    onSuccess: (_res, sentText) => {
-      isNearBottomRef.current = true
-      queryClient.invalidateQueries({ queryKey: ['group-messages', group._id] })
-      setContent((prev) => (prev.trim() === sentText ? '' : prev))
-    },
-  })
-
-  const msgList = Array.isArray(messages) ? messages : []
+  const myId = user?._id ?? user?.id
+  const { msgList, send } = useOutbox('group-messages', group._id, String(myId), messages, classGroupsApi.sendMessage)
 
   const handleMessagesScroll = () => {
     const el = messagesContainerRef.current
@@ -464,11 +462,13 @@ function GroupChatPanel({
 
   const handleSend = () => {
     const text = content.trim()
-    if (!text || sendMut.isPending) return
-    sendMut.mutate(text)
+    if (!text) return
+    isNearBottomRef.current = true
+    setContent('')
+    void send(text)
   }
 
-  const myId = user?._id ?? user?.id
+
 
   return (
     <>
@@ -521,11 +521,11 @@ function GroupChatPanel({
         onScroll={handleMessagesScroll}
         className="flex-1 overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3"
       >
-        {isLoading ? (
+        {isLoading && !msgList.length ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-3/4" />)}
           </div>
-        ) : msgsError ? (
+        ) : msgsError && !msgList.length ? (
           <div className="flex flex-col items-center justify-center h-full text-center py-12 gap-2">
             <p className="text-red-400 text-sm">Failed to load messages.</p>
             <button type="button" onClick={() => refetchMsgs()} className="btn-secondary btn-sm">
@@ -586,6 +586,12 @@ function GroupChatPanel({
                   </div>
                   <span className="text-[10px] text-slate-600 mt-0.5 px-0.5">
                     {safeFormatTime(msg.createdAt)}
+                    {isMe && msg.state === 'pending' && <span role="status" className="text-xs text-slate-400"> Sending…</span>}
+                    {isMe && msg.state === 'failed' && (
+                      <button type="button" className="text-xs text-red-400 underline p-1"
+                        onClick={() => void send(msg.content, msg.clientMessageId)}>Failed · Retry</button>
+                    )}
+                    {isMe && !msg.state && <span title="Sent"> ✓</span>}
                   </span>
                 </div>
               </div>
@@ -597,11 +603,6 @@ function GroupChatPanel({
 
       {/* Input */}
       <div className="px-3 sm:px-5 pt-2.5 sm:py-3 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] border-t border-border-subtle flex-shrink-0 bg-surface-100/30">
-        {sendMut.isError && (
-          <p className="text-xs text-red-400 mb-2" role="alert">
-            Failed to send message. Please try again.
-          </p>
-        )}
         <div className="flex items-end gap-2">
           <textarea
             value={content}
@@ -621,11 +622,11 @@ function GroupChatPanel({
           <button
             type="button"
             onClick={handleSend}
-            disabled={!content.trim() || sendMut.isPending}
+            disabled={!content.trim()}
             className="btn btn-primary p-2.5 flex-shrink-0 min-w-[44px] h-[44px] sm:min-w-0 sm:h-10"
             aria-label="Send"
           >
-            {sendMut.isPending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+            <Send size={16} />
           </button>
         </div>
       </div>

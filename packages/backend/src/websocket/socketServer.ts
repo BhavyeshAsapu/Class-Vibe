@@ -1,14 +1,4 @@
-/**
- * socketServer.ts — Minimal stub
- *
- * The original Socket.IO server relied on the old Chat/Message system which
- * has been removed. Class-group messaging now uses regular HTTP endpoints
- * (GET /class-groups/:id/messages, POST /class-groups/:id/messages).
- *
- * This stub starts a Socket.IO server that only handles:
- *   - Authentication (user online/offline presence)
- *   - Notification push (emitted from REST handlers)
- */
+import { DirectChatMessage } from '../models/DirectChatMessage';
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { verifyAccessToken } from '../auth/tokenService';
@@ -117,14 +107,23 @@ export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
     }
     sockets.add(socket.id);
 
-    try {
-      if (socket.connected && userSocketsMap.has(userId)) {
-        await User.findByIdAndUpdate(userId, { isOnline: true, lastSeen: new Date() });
-      }
-    } catch { /* non-critical */ }
-
-    // Join user's personal room for targeted notifications
     socket.join(`user:${userId}`);
+    // Register listeners before waiting on the presence write.
+    void User.findByIdAndUpdate(userId, { isOnline: true, lastSeen: new Date() })
+      .exec().catch(() => { /* non-critical */ });
+
+    socket.on('direct:received', async (id: unknown) => {
+      if (typeof id !== 'string' || !/^[a-f0-9]{24}$/i.test(id)) return;
+      try {
+        const msg = await DirectChatMessage.findOneAndUpdate(
+          { _id: id, recipientId: userId, deliveredAt: null },
+          { $set: { deliveredAt: new Date() } }, { new: true }
+        );
+        if (msg) socket.to(`user:${msg.senderId}`).emit('direct:delivered', {
+          chatId: msg.chatId, messageId: id, deliveredAt: msg.deliveredAt,
+        });
+      } catch { logger.warn('Unable to record delivery receipt'); }
+    });
 
     // Join / leave class group room (verified membership)
     socket.on('group:join', async (data: { groupId?: unknown }) => {
@@ -149,7 +148,7 @@ export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
       }
     });
 
-    // Real-time direct chat typing indicator relay (only between existing chat participants)
+    // Real-time direct chat typing indicator relay (only between existing unblocked 1-on-1 participants)
     socket.on('direct:typing', async (data: { recipientId?: unknown; isTyping?: unknown }) => {
       if (typeof data?.recipientId !== 'string' || !data.recipientId) return;
       try {
@@ -157,9 +156,17 @@ export function createWebSocketServer(httpServer: HttpServer): SocketIOServer {
         if (!Types.ObjectId.isValid(data.recipientId) || data.recipientId === userId) return;
         const { DirectChat } = await import('../models/DirectChat');
         const exists = await DirectChat.exists({
+          isGroup: { $ne: true },
           participants: { $all: [new Types.ObjectId(userId), new Types.ObjectId(data.recipientId)], $size: 2 },
         });
         if (!exists) return;
+        const [me, other] = await Promise.all([
+          User.findById(userId).select('blockedUsers').lean(),
+          User.findById(data.recipientId).select('blockedUsers').lean(),
+        ]);
+        const blockedByMe = (me?.blockedUsers ?? []).some((id: any) => id.toString() === data.recipientId);
+        const blockedMe = (other?.blockedUsers ?? []).some((id: any) => id.toString() === userId);
+        if (blockedByMe || blockedMe) return;
         io.to(`user:${data.recipientId}`).emit('direct:typing', {
           senderId: userId,
           isTyping: Boolean(data.isTyping),

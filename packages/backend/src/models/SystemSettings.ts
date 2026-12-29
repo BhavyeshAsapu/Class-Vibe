@@ -3,15 +3,36 @@ import mongoose, { Document, Schema, Types } from 'mongoose';
 export type LogoutPlacement = 'SETTINGS' | 'SIDEBAR';
 export type MobileNavPlacement = 'BOTTOM' | 'SIDEBAR';
 
+export interface DashboardStatToggles {
+  classGroups: boolean;
+  todaysClasses: boolean;
+  myYear: boolean;
+}
+
+export interface DashboardStatsConfig {
+  desktop: DashboardStatToggles;
+  mobile: DashboardStatToggles;
+}
+
 export interface ISystemSettings extends Document {
   key: string;
   spaceEnabled: boolean;
   logoutPlacement: LogoutPlacement;
   mobileNavPlacement: MobileNavPlacement;
+  dashboardStats: DashboardStatsConfig;
   updatedBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
+
+const DashboardStatTogglesSchema = new Schema<DashboardStatToggles>(
+  {
+    classGroups: { type: Boolean, default: true },
+    todaysClasses: { type: Boolean, default: true },
+    myYear: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
 
 const SystemSettingsSchema = new Schema<ISystemSettings>(
   {
@@ -34,6 +55,10 @@ const SystemSettingsSchema = new Schema<ISystemSettings>(
       type: String,
       enum: ['BOTTOM', 'SIDEBAR'],
       default: 'BOTTOM', // Instagram-style bottom bar on mobile by default
+    },
+    dashboardStats: {
+      desktop: { type: DashboardStatTogglesSchema, default: () => ({}) },
+      mobile: { type: DashboardStatTogglesSchema, default: () => ({}) },
     },
     updatedBy: {
       type: Schema.Types.ObjectId,

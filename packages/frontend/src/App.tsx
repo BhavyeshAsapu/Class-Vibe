@@ -23,6 +23,8 @@ import { AcademicHelpPage }  from '@/pages/app/AcademicHelpPage'
 import { NotificationsPage } from '@/pages/app/NotificationsPage'
 import { ProfilePage }       from '@/pages/app/ProfilePage'
 import { SettingsPage }      from '@/pages/app/SettingsPage'
+import { BlockedUsersPage }  from '@/pages/app/BlockedUsersPage'
+import { BlockedGroupsPage } from '@/pages/app/BlockedGroupsPage'
 import { SpacePage }         from '@/pages/app/SpacePage'
 
 // Admin Pages
@@ -32,6 +34,7 @@ import { AdminOrganizationsPage }     from '@/pages/admin/AdminOrganizationsPage
 import { AdminSectionsPage }          from '@/pages/admin/AdminSectionsPage'
 import { AdminSendNotificationsPage } from '@/pages/admin/AdminSendNotificationsPage'
 import { AdminSpacePage }             from '@/pages/admin/AdminSpacePage'
+import { AdminSpecialKeyPage }        from '@/pages/admin/AdminSpecialKeyPage'
 import { AdminSettingsPage }          from '@/pages/admin/AdminSettingsPage'
 
 // Guards
@@ -86,7 +89,7 @@ export default function App() {
       directChatsApi.getChats()
         .then((chats: any) => {
           if (Array.isArray(chats)) {
-            const total = chats.reduce((acc, c) => acc + (c.unreadCount || 0), 0)
+            const total = chats.reduce((acc, c) => acc + (c.isMuted ? 0 : (c.unreadCount || 0)), 0)
             setDirectUnreadCount(total)
           }
         })
@@ -164,6 +167,8 @@ export default function App() {
           <Route path="/profile"       element={<ProfilePage />} />
           <Route path="/profile/:userId" element={<ProfilePage />} />
           <Route path="/settings"      element={<SettingsPage />} />
+          <Route path="/settings/blocked-users" element={<BlockedUsersPage />} />
+          <Route path="/settings/blocked-groups" element={<BlockedGroupsPage />} />
           <Route path="/space"         element={<SpacePage />} />
         </Route>
 
@@ -181,6 +186,7 @@ export default function App() {
           <Route path="/admin/sections"      element={<AdminSectionsPage />} />
           <Route path="/admin/notifications" element={<AdminSendNotificationsPage />} />
           <Route path="/admin/space"         element={<AdminSpacePage />} />
+          <Route path="/admin/special-key"   element={<AdminSpecialKeyPage />} />
           <Route path="/admin/settings"      element={<AdminSettingsPage />} />
         </Route>
 

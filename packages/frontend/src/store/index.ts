@@ -35,6 +35,10 @@ export const useAuthStore = create<AuthState>()(
           if (mnp === 'BOTTOM' || mnp === 'SIDEBAR') {
             useUIStore.getState().setMobileNavPlacement(mnp)
           }
+          const ds = (user as any).dashboardStats
+          if (ds && typeof ds === 'object') {
+            useUIStore.getState().setDashboardStats(normalizeDashboardStats(ds))
+          }
           set({ user: normalizedUser as User, isAuthenticated: true, isLoading: false })
         } else {
           set({ user: null, isAuthenticated: false, isLoading: false })
@@ -58,18 +62,51 @@ export const useAuthStore = create<AuthState>()(
 export type LogoutPlacement = 'SETTINGS' | 'SIDEBAR'
 export type MobileNavPlacement = 'BOTTOM' | 'SIDEBAR'
 
+export interface DashboardStatToggles {
+  classGroups: boolean
+  todaysClasses: boolean
+  myYear: boolean
+}
+
+export interface DashboardStatsConfig {
+  desktop: DashboardStatToggles
+  mobile: DashboardStatToggles
+}
+
+export const DEFAULT_DASHBOARD_STATS: DashboardStatsConfig = {
+  desktop: { classGroups: true, todaysClasses: true, myYear: true },
+  mobile: { classGroups: true, todaysClasses: true, myYear: true },
+}
+
+export function normalizeDashboardStats(value: any): DashboardStatsConfig {
+  return {
+    desktop: {
+      classGroups: value?.desktop?.classGroups !== false,
+      todaysClasses: value?.desktop?.todaysClasses !== false,
+      myYear: value?.desktop?.myYear !== false,
+    },
+    mobile: {
+      classGroups: value?.mobile?.classGroups !== false,
+      todaysClasses: value?.mobile?.todaysClasses !== false,
+      myYear: value?.mobile?.myYear !== false,
+    },
+  }
+}
+
 interface UIState {
   theme: 'dark' | 'light' | 'system'
   sidebarCollapsed: boolean
   mobileMenuOpen: boolean
   logoutPlacement: LogoutPlacement
   mobileNavPlacement: MobileNavPlacement
+  dashboardStats: DashboardStatsConfig
   setTheme: (theme: 'dark' | 'light' | 'system') => void
   toggleSidebar: () => void
   setMobileMenuOpen: (open: boolean) => void
   toggleMobileMenu: () => void
   setLogoutPlacement: (placement: LogoutPlacement) => void
   setMobileNavPlacement: (placement: MobileNavPlacement) => void
+  setDashboardStats: (stats: DashboardStatsConfig) => void
 }
 
 export const useUIStore = create<UIState>()(
@@ -80,6 +117,7 @@ export const useUIStore = create<UIState>()(
       mobileMenuOpen: false,
       logoutPlacement: 'SETTINGS',
       mobileNavPlacement: 'BOTTOM',
+      dashboardStats: DEFAULT_DASHBOARD_STATS,
 
       setTheme: (theme) => {
         set({ theme })
@@ -101,6 +139,8 @@ export const useUIStore = create<UIState>()(
       setLogoutPlacement: (logoutPlacement) => set({ logoutPlacement }),
 
       setMobileNavPlacement: (mobileNavPlacement) => set({ mobileNavPlacement }),
+
+      setDashboardStats: (dashboardStats) => set({ dashboardStats: normalizeDashboardStats(dashboardStats) }),
     }),
     {
       name: 'cv-ui',
@@ -109,6 +149,7 @@ export const useUIStore = create<UIState>()(
         sidebarCollapsed: s.sidebarCollapsed,
         logoutPlacement: s.logoutPlacement,
         mobileNavPlacement: s.mobileNavPlacement,
+        dashboardStats: s.dashboardStats,
       }),
     }
   )

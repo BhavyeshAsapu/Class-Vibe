@@ -1,12 +1,8 @@
-/**
- * useSocket.ts — Minimal stub
- * 
- * The old Socket.IO chat system has been replaced with ClassGroup HTTP messaging.
- * This hook only handles presence (online/offline) and notification push events.
- */
+import { acceptMessage } from './useOutbox'
+import { sender, type Row } from './messageMerge'
 import { useEffect, useCallback, useState } from 'react'
 import { io, Socket } from 'socket.io-client'
-import { useAuthStore, useNotificationStore, useUIStore } from '@/store'
+import { useAuthStore, useNotificationStore, useUIStore, normalizeDashboardStats } from '@/store'
 import { academicHelpApi, directChatsApi, notificationsApi, getAccessToken, SOCKET_URL } from '@/api'
 import { useQueryClient, QueryClient } from '@tanstack/react-query'
 
@@ -54,7 +50,7 @@ function syncBellUnreadCount() {
         useNotificationStore.getState().setUnreadCount(r.count)
       }
     })
-    .catch(() => {})
+    .catch(() => { })
 }
 
 function setupSocketListeners(socket: Socket, queryClient: QueryClient) {
@@ -94,28 +90,71 @@ function setupSocketListeners(socket: Socket, queryClient: QueryClient) {
     syncHelpUnreadCount()
   })
 
+  socket.on('direct:delivered', ({ chatId, messageId, deliveredAt }) => {
+    queryClient.setQueryData<Row[]>(['direct-messages', chatId], old =>
+      old?.map(m => m._id === messageId ? { ...m, deliveredAt } : m))
+  })
+
   // Real-time Direct / Personal Chat message
   socket.on('direct-message:new', (data: any) => {
     queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
     if (data?.chatId) {
-      queryClient.invalidateQueries({ queryKey: ['direct-messages', data.chatId] })
+      if (data.message?._id) acceptMessage(queryClient, ['direct-messages', data.chatId], data.message)
+      else queryClient.invalidateQueries({ queryKey: ['direct-messages', data.chatId] })
+      if (data.message?._id && data.message.recipientId && sender(data.message) !== connectedUserId) {
+        socket.emit('direct:received', data.message._id)
+      }
     }
     directChatsApi.getChats()
       .then((chats: any) => {
         if (Array.isArray(chats)) {
           useNotificationStore.getState().setDirectUnreadCount(
-            chats.reduce((acc, c) => acc + (c.unreadCount || 0), 0)
+            chats.reduce((acc, c) => acc + (c.isMuted ? 0 : (c.unreadCount || 0)), 0)
           )
         }
       })
-      .catch(() => {})
+      .catch(() => { })
+  })
+
+  // Real-time Personal Friend Group created / updated / removed
+  socket.on('direct-chat:created', () => {
+    queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
+  })
+
+  socket.on('direct-chat:updated', () => {
+    queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
+  })
+
+  socket.on('direct-chat:removed', () => {
+    queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
+    directChatsApi.getChats()
+      .then((chats: any) => {
+        if (Array.isArray(chats)) {
+          useNotificationStore.getState().setDirectUnreadCount(
+            chats.reduce((acc, c) => acc + (c.isMuted ? 0 : (c.unreadCount || 0)), 0)
+          )
+        }
+      })
+      .catch(() => { })
+  })
+
+  // Real-time Block / Unblock sync
+  socket.on('direct:block-updated', () => {
+    queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
+    queryClient.invalidateQueries({ queryKey: ['blocked-users'] })
+  })
+
+  socket.on('direct:blocked-groups-updated', () => {
+    queryClient.invalidateQueries({ queryKey: ['blocked-groups'] })
+    queryClient.invalidateQueries({ queryKey: ['direct-chats'] })
   })
 
   // Real-time Class Group Message
   socket.on('class-group:message', (data: any) => {
     queryClient.invalidateQueries({ queryKey: ['class-groups'] })
     if (data?.groupId) {
-      queryClient.invalidateQueries({ queryKey: ['group-messages', data.groupId] })
+      if (data.message?._id) acceptMessage(queryClient, ['group-messages', data.groupId], data.message)
+      else queryClient.invalidateQueries({ queryKey: ['group-messages', data.groupId] })
     }
   })
 
@@ -137,9 +176,10 @@ function setupSocketListeners(socket: Socket, queryClient: QueryClient) {
   socket.on('ui:settings-updated', (data: {
     logoutPlacement?: 'SETTINGS' | 'SIDEBAR'
     mobileNavPlacement?: 'BOTTOM' | 'SIDEBAR'
+    dashboardStats?: any
   }) => {
     const currentUser = useAuthStore.getState().user
-    const patch: Record<string, string> = {}
+    const patch: Record<string, any> = {}
     if (data?.logoutPlacement === 'SETTINGS' || data?.logoutPlacement === 'SIDEBAR') {
       useUIStore.getState().setLogoutPlacement(data.logoutPlacement)
       patch.logoutPlacement = data.logoutPlacement
@@ -147,6 +187,11 @@ function setupSocketListeners(socket: Socket, queryClient: QueryClient) {
     if (data?.mobileNavPlacement === 'BOTTOM' || data?.mobileNavPlacement === 'SIDEBAR') {
       useUIStore.getState().setMobileNavPlacement(data.mobileNavPlacement)
       patch.mobileNavPlacement = data.mobileNavPlacement
+    }
+    if (data?.dashboardStats && typeof data.dashboardStats === 'object') {
+      const normalized = normalizeDashboardStats(data.dashboardStats)
+      useUIStore.getState().setDashboardStats(normalized)
+      patch.dashboardStats = normalized
     }
     if (currentUser && Object.keys(patch).length > 0) {
       useAuthStore.setState({ user: { ...currentUser, ...patch } as any })

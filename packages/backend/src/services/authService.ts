@@ -191,6 +191,10 @@ export class AuthService {
       hasSpaceAccess?: boolean;
       logoutPlacement?: 'SETTINGS' | 'SIDEBAR';
       mobileNavPlacement?: 'BOTTOM' | 'SIDEBAR';
+      dashboardStats?: {
+        desktop: { classGroups: boolean; todaysClasses: boolean; myYear: boolean };
+        mobile: { classGroups: boolean; todaysClasses: boolean; myYear: boolean };
+      };
     };
   }> {
     const cleanIdentifier = (emailOrStudentId || '').trim();
@@ -294,7 +298,7 @@ export class AuthService {
       ipAddress,
     });
 
-    const { spaceEnabled, logoutPlacement, mobileNavPlacement } = await getGlobalSystemSettings();
+    const { spaceEnabled, logoutPlacement, mobileNavPlacement, dashboardStats } = await getGlobalSystemSettings();
 
     return {
       success: true,
@@ -337,6 +341,7 @@ export class AuthService {
         hasSpaceAccess: spaceEnabled,
         logoutPlacement,
         mobileNavPlacement,
+        dashboardStats,
       },
     };
   }
